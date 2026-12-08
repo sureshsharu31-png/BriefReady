@@ -33,6 +33,17 @@ const excludedResults = document.getElementById("excludedResults");
 const definitionResults = document.getElementById("definitionResults");
 const questionResults = document.getElementById("questionResults");
 
+// Pure logic (masking, question text, draft brief) lives in core.js so it can
+// be tested outside the browser.
+const {
+    maskSensitiveInfo,
+    describeMasking,
+    PRIORITY_GROUPS,
+    questionPriority,
+    buildQuestionsText,
+    buildDraftBrief
+} = window.BriefReadyCore;
+
 // State for copy/reset actions.
 let generatedDraft = "";
 let currentQuestions = [];
@@ -63,95 +74,7 @@ const SAMPLES = {
 };
 
 
-// ==========================================
-// LOCAL PII MASKING (numbered placeholders)
-// ==========================================
-
-const EMAIL_PATTERN =
-    /\b[A-Z0-9._%+-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)*\.[A-Z]{2,}\b/gi;
-
-const UPI_PATTERN = /\b[A-Z0-9._-]{2,}@[A-Z][A-Z0-9]{1,}\b/gi;
-
-const PHONE_PREFIXED_PATTERN = /(?<!\d)(?:\+|00)?91[\s-]?\d{10}(?!\d)/g;
-
-const PHONE_GROUPED_PATTERN = /(?<!\d)[6-9]\d{4}[\s-]\d{5}(?!\d)/g;
-
-const BARE_MOBILE_PATTERN = /(?<!\d)[6-9]\d{9}(?!\d)/g;
-
-const CURRENCY_CONTEXT =
-    /(?:₹|\brs\.?|\binr|\$|\busd|\beur|\bamount|\bbudget|\bcost|\bprice|\btotal|\bsalary|\bworth)\s*$/i;
-
-function replaceNumbered(text, pattern, template) {
-    let count = 0;
-
-    const replaced = text.replace(pattern, () => {
-        count += 1;
-        return template.replace("{n}", String(count));
-    });
-
-    return { text: replaced, count };
-}
-
-function maskSensitiveInfo(text) {
-    let masked = text;
-    let counts = { email: 0, phone: 0, upi: 0 };
-
-    const email = replaceNumbered(masked, EMAIL_PATTERN, "[EMAIL_{n}]");
-    masked = email.text;
-    counts.email = email.count;
-
-    const upi = replaceNumbered(masked, UPI_PATTERN, "[UPI_{n}]");
-    masked = upi.text;
-    counts.upi = upi.count;
-
-    const prefix = replaceNumbered(
-        masked, PHONE_PREFIXED_PATTERN, "[PHONE_{n}]"
-    );
-    masked = prefix.text;
-    counts.phone += prefix.count;
-
-    const grouped = replaceNumbered(
-        masked, PHONE_GROUPED_PATTERN, "[PHONE_{n}]"
-    );
-    masked = grouped.text;
-    counts.phone += grouped.count;
-
-    let bareCount = counts.phone;
-
-    masked = masked.replace(BARE_MOBILE_PATTERN, (match, offset, whole) => {
-        const before = whole.slice(Math.max(0, offset - 24), offset);
-
-        // A ten-digit amount is money, not a phone number.
-        if (CURRENCY_CONTEXT.test(before)) {
-            return match;
-        }
-
-        bareCount += 1;
-        return `[PHONE_${bareCount}]`;
-    });
-
-    counts.phone = bareCount;
-    counts.total = counts.email + counts.upi + counts.phone;
-
-    return { text: masked, counts };
-}
-
-function describeMasking(counts) {
-    if (!counts || !counts.total) {
-        return "No personal data needed masking.";
-    }
-
-    const parts = [];
-
-    if (counts.email) parts.push(`${counts.email} email`);
-    if (counts.phone) parts.push(`${counts.phone} phone number`);
-    if (counts.upi) parts.push(`${counts.upi} UPI ID`);
-
-    const label = counts.total === 1 ? "item" : "items";
-
-    return `${counts.total} ${label} masked before analysis (${parts.join(", ")}).`
-        + " Placeholders keep their numbers so you can match them up.";
-}
+// Masking lives in core.js so the same code can be unit tested.
 
 
 // ==========================================
@@ -548,12 +471,6 @@ function displayDefinitionOfDone(items) {
 // CLIENT QUESTIONS
 // ==========================================
 
-const PRIORITY_GROUPS = [
-    { priority: 1, title: "Conflicts to settle first" },
-    { priority: 2, title: "Needs clarification" },
-    { priority: 3, title: "Still missing" }
-];
-
 function displayQuestions(items) {
     questionResults.replaceChildren();
 
@@ -567,7 +484,7 @@ function displayQuestions(items) {
 
     PRIORITY_GROUPS.forEach(group => {
         const groupItems = items.filter(
-            item => item.priority === group.priority
+            item => questionPriority(item) === group.priority
         );
 
         if (!groupItems.length) {
@@ -604,100 +521,6 @@ function displayQuestions(items) {
 // ==========================================
 // DRAFT BRIEF
 // ==========================================
-
-function section(lines, title, entries, emptyText) {
-    lines.push(title);
-
-    if (entries.length) {
-        entries.forEach(entry => lines.push(`- ${entry}`));
-    } else {
-        lines.push(`- ${emptyText}`);
-    }
-
-    lines.push("");
-}
-
-function buildDraftBrief(data) {
-    const analysis = data.analysis || {};
-
-    const confirmed = analysis.confirmed || [];
-    const unclear = analysis.unclear || [];
-    const missing = analysis.missing || [];
-    const excluded = analysis.excluded || [];
-
-    const done = analysis.definition_of_done || [];
-    const questions = analysis.questions || [];
-
-    const confirmedDone = done
-        .filter(item => item.status === "Confirmed")
-        .map(item => item.criterion);
-
-    const proposedDone = done
-        .filter(item => item.status !== "Confirmed")
-        .map(item => item.criterion);
-
-    const lines = [];
-
-    lines.push("DRAFT BRIEF (human review required)");
-    lines.push(`Prepared: ${new Date().toLocaleDateString()}`);
-    lines.push("");
-
-    section(
-        lines,
-        "CONFIRMED REQUIREMENTS",
-        confirmed.map(item => `${item.item}  [evidence: "${item.source_quote}"]`),
-        "None yet. Nothing in the request could be confirmed."
-    );
-
-    section(
-        lines,
-        "STATED EXCLUSIONS (CONFIRM WITH CLIENT)",
-        excluded.map(item => item.item),
-        "None stated."
-    );
-
-    section(
-        lines,
-        "TO BE CONFIRMED",
-        missing.map(item => `${item.field} - To be confirmed`),
-        "Nothing outstanding."
-    );
-
-    if (unclear.length) {
-        lines.push("OPEN ISSUES");
-        unclear.forEach(item => {
-            const note = item.note ? ` (${item.note})` : "";
-            lines.push(`- ${item.item} - To be confirmed${note}`);
-        });
-        lines.push("");
-    }
-
-    section(
-        lines,
-        "DEFINITION OF DONE - CONFIRMED",
-        confirmedDone,
-        "None yet."
-    );
-
-    section(
-        lines,
-        "DEFINITION OF DONE - PROPOSED (NEEDS APPROVAL)",
-        proposedDone,
-        "None proposed."
-    );
-
-    if (questions.length) {
-        lines.push("OPEN QUESTIONS");
-        questions.forEach((item, index) => {
-            lines.push(`${index + 1}. ${item.question}`);
-        });
-        lines.push("");
-    }
-
-    lines.push("This draft was generated from the client request and must be reviewed by a person.");
-
-    return lines.join("\n");
-}
 
 function renderChecklist(data) {
     draftChecklist.replaceChildren();
@@ -801,74 +624,8 @@ async function handleCopyBrief() {
 // COPY QUESTIONS (WhatsApp / Slack / email)
 // ==========================================
 
-function buildQuestionsText(format) {
-    const groups = PRIORITY_GROUPS
-        .map(group => ({
-            ...group,
-            items: currentQuestions.filter(
-                item => item.priority === group.priority
-            )
-        }))
-        .filter(group => group.items.length);
+// Question text is built by core.js.
 
-    let counter = 0;
-
-    if (format === "email") {
-        const lines = [
-            "Subject: A few questions about the project brief",
-            "",
-            "Hi,",
-            "",
-            "Before we finalise the scope, could you help with the points below?",
-            ""
-        ];
-
-        groups.forEach(group => {
-            lines.push(group.title.toUpperCase());
-            group.items.forEach(item => {
-                counter += 1;
-                lines.push(`${counter}. ${item.question}`);
-            });
-            lines.push("");
-        });
-
-        lines.push("Thanks,");
-        lines.push("[Your name]");
-
-        return lines.join("\n");
-    }
-
-    if (format === "slack") {
-        const lines = ["*Brief questions before we start*", ""];
-
-        groups.forEach(group => {
-            lines.push(`*${group.title}*`);
-            group.items.forEach(item => {
-                counter += 1;
-                lines.push(`${counter}. ${item.question}`);
-            });
-            lines.push("");
-        });
-
-        return lines.join("\n").trim();
-    }
-
-    // WhatsApp: short lines, no markdown headers.
-    const lines = ["Hi! A few questions about the brief:", ""];
-
-    groups.forEach(group => {
-        lines.push(`*${group.title}*`);
-        group.items.forEach(item => {
-            counter += 1;
-            lines.push(`${counter}. ${item.question}`);
-        });
-        lines.push("");
-    });
-
-    lines.push("Thanks!");
-
-    return lines.join("\n");
-}
 
 async function handleCopyQuestions() {
     if (!currentQuestions.length) {
@@ -877,7 +634,7 @@ async function handleCopyQuestions() {
     }
 
     const format = questionFormat.value;
-    const text = buildQuestionsText(format);
+    const text = buildQuestionsText(currentQuestions, format);
     const copied = await copyText(text);
 
     copyQuestionsStatus.textContent = copied
@@ -890,7 +647,7 @@ async function handleCopyQuestions() {
 // DISPLAY ALL ANALYSIS RESULTS
 // ==========================================
 
-function displayAnalysis(data) {
+function displayAnalysis(data, clientCounts) {
     const analysis = data.analysis || {};
 
     const confirmed = analysis.confirmed || [];
@@ -904,7 +661,7 @@ function displayAnalysis(data) {
         ? data.original_request
         : requestInput.value;
 
-    const masking = data.masking || analysis.masking || {};
+    const masking = clientCounts || data.masking || analysis.masking || {};
 
     maskSummary.textContent = describeMasking(masking);
 
@@ -989,13 +746,22 @@ async function handleAnalysis() {
 
         const response = await analyzeProjectRequest(maskedRequest);
 
-        displayAnalysis(response);
+        // The server only sees text the browser already masked, so it usually
+        // reports zero. Merge both counts instead of showing the server's.
+        const serverCounts = response.masking || {};
+        const mergedCounts = {
+            email: Math.max(counts.email, serverCounts.email || 0),
+            phone: Math.max(counts.phone, serverCounts.phone || 0),
+            upi: Math.max(counts.upi, serverCounts.upi || 0)
+        };
 
-        const serverMasked = response.masking ? response.masking.total : 0;
-        const totalMasked = Math.max(counts.total, serverMasked);
+        mergedCounts.total =
+            mergedCounts.email + mergedCounts.phone + mergedCounts.upi;
 
-        statusMessage.textContent = totalMasked
-            ? `Analysis complete. ${describeMasking({ ...counts, total: totalMasked })}`
+        displayAnalysis(response, mergedCounts);
+
+        statusMessage.textContent = mergedCounts.total
+            ? `Analysis complete. ${describeMasking(mergedCounts)}`
             : "Analysis complete. Review the draft before sending it anywhere.";
 
     } catch (error) {

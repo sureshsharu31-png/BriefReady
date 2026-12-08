@@ -81,6 +81,32 @@ def test_counts_can_be_reported_to_the_user():
     assert counts["total"] == 3
 
 
+def test_email_at_the_end_of_a_sentence_is_masked():
+    """A full stop after the address used to hide it from the masker."""
+
+    masked, counts = mask_pii("Mail me at me@example.com.")
+
+    assert masked == "Mail me at [EMAIL_1]."
+    assert counts["email"] == 1
+
+
+def test_upi_at_the_end_of_a_sentence_is_masked():
+    masked, counts = mask_pii("Send it to sham@okhdfcbank.")
+
+    assert "[UPI_1]" in masked
+    assert "sham@okhdfcbank" not in masked
+    assert counts["upi"] == 1
+
+
+def test_amount_after_a_money_word_is_not_masked():
+    """"Budget is 9000000000" is money, not a phone number."""
+
+    masked, counts = mask_pii("Budget is 9000000000 for the build.")
+
+    assert "9000000000" in masked
+    assert counts["phone"] == 0
+
+
 def test_non_text_input_is_safe():
     masked, counts = mask_pii(None)
 

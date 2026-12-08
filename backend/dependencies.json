@@ -76,6 +76,11 @@
         "platform",
         "payment",
         "gateway",
+        "order",
+        "orders",
+        "checkout",
+        "cart",
+        "booking",
         "security",
         "integration",
         "accessibility"
@@ -94,7 +99,7 @@
         "launch date",
         "delivery date"
       ],
-      "template": "What is the {field} for this project?"
+      "template": "What is the {field}?"
     },
     {
       "tier": 3,
@@ -181,7 +186,15 @@
       "label": "number of pages",
       "groups": [
         { "label": "a single page", "terms": ["one page", "one-page", "single page", "single-page"] },
-        { "label": "multiple pages", "terms": ["multi page", "multi-page", "multiple pages", "several pages", "many pages"] }
+        { "label": "multiple pages", "terms": ["multi page", "multi-page", "multiple pages", "multiple page", "several pages", "many pages", "separate page", "separate pages", "separate shop page", "another page", "extra page", "additional page"] }
+      ]
+    },
+    {
+      "id": "delivery-platform",
+      "label": "delivery platform",
+      "groups": [
+        { "label": "a mobile app", "terms": ["mobile app", "mobile application", "ios app", "android app"] },
+        { "label": "a web-only build", "terms": ["web only", "web-only", "browser only", "browser-only"] }
       ]
     },
     {

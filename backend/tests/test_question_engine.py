@@ -83,7 +83,21 @@ def test_fields_without_a_keyword_are_not_dropped():
 
     assert len(questions) == 1
     assert questions[0].category == "Other"
-    assert "Launch party venue" in questions[0].question
+    assert "launch party venue" in questions[0].question.lower()
+
+
+def test_label_is_lowercased_mid_sentence():
+    questions = generate_questions(missing=[missing("Budget")])
+
+    assert questions[0].question == "What is the budget?"
+
+
+def test_ownership_field_is_asked_naturally():
+    questions = generate_questions(missing=[missing("Content ownership")])
+    question = questions[0].question.lower()
+
+    assert "who owns the content" in question
+    assert "content ownership" not in question
 
 
 def test_question_mentions_the_specific_field():

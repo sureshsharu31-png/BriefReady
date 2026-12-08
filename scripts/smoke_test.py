@@ -68,6 +68,19 @@ def main():
                 health.get("status") == "ok",
                 str(health),
             )
+            # A stale deployment is the failure mode that matters most: the
+            # code in the repository can be correct while the live service
+            # still runs an older build.
+            passed &= check(
+                "deployment runs the current response schema",
+                health.get("schema") == 2,
+                f"schema={health.get('schema')}",
+            )
+            passed &= check(
+                "health reports the configured model",
+                bool(health.get("model")),
+                f"model={health.get('model')}",
+            )
         except json.JSONDecodeError:
             passed &= check("health payload is JSON", False, body[:120])
 
@@ -105,6 +118,22 @@ def main():
                 "masking summary is reported",
                 isinstance(payload.get("masking", {}).get("total"), int),
                 str(payload.get("masking")),
+            )
+            passed &= check(
+                "questions use the priority contract",
+                all(
+                    isinstance(question.get("priority"), int)
+                    for question in analysis.get("questions", [])
+                ),
+                f"{len(analysis.get('questions', []))} question(s)",
+            )
+            passed &= check(
+                "vague wording is not confirmed",
+                not any(
+                    "simple" in (item.get("item", "") + item.get("source_quote", "")).lower()
+                    for item in analysis.get("confirmed", [])
+                ),
+                "no confirmed item says 'simple'",
             )
             passed &= check(
                 "no raw exception text in response",

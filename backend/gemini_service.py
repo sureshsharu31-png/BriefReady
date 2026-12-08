@@ -159,6 +159,8 @@ Then list what is genuinely missing, using only these angles:
 Add a missing entry only when the request does not answer that angle at all.
 Do not add an angle that is irrelevant to this project, do not repeat an
 angle that was answered, and keep each entry to a few words naming the gap.
+Return at most six entries, and include one only if the answer would change
+the price, the deadline or what gets delivered.
 
 Finally, propose completion criteria under proposed_dod. They are suggestions
 for the client to approve, not commitments.

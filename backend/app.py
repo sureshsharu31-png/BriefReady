@@ -28,6 +28,7 @@ from verifier import verify_extraction
 
 MAX_INPUT_LENGTH = 3000
 MAX_CONTENT_LENGTH = 64 * 1024
+RESPONSE_SCHEMA_VERSION = 2
 
 DEFAULT_ORIGINS = (
     "http://localhost:3000,"
@@ -83,7 +84,9 @@ def _client_key():
     forwarded = request.headers.get("X-Forwarded-For", "")
 
     if forwarded:
-        return forwarded.split(",")[0].strip()
+        # The proxy appends the address it actually saw. Earlier entries come
+        # from the caller, so using them let a client rotate its own key.
+        return forwarded.split(",")[-1].strip()
 
     return request.remote_addr or "unknown"
 
@@ -138,6 +141,9 @@ def error(message, code, status):
 def add_headers(response):
     if request.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Frame-Options"] = "DENY"
 
     return response
 
@@ -153,6 +159,9 @@ def health():
             "status": "ok",
             "service": "BriefReady API",
             "model": model_name(),
+            # Bumped whenever the response contract changes, so a stale
+            # deployment can be spotted from one health call.
+            "schema": RESPONSE_SCHEMA_VERSION,
         }
     )
 
@@ -163,6 +172,15 @@ def payload_too_large(_error):
         "That request is too large. Please shorten it and try again.",
         "payload_too_large",
         413,
+    )
+
+
+@app.errorhandler(405)
+def method_not_allowed(_error):
+    return error(
+        "That endpoint does not support this method.",
+        "method_not_allowed",
+        405,
     )
 
 

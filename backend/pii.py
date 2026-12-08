@@ -10,14 +10,17 @@ EMAIL_PLACEHOLDER = "[EMAIL_{n}]"
 PHONE_PLACEHOLDER = "[PHONE_{n}]"
 UPI_PLACEHOLDER = "[UPI_{n}]"
 
+# The trailing guard deliberately allows a full stop: "me@example.com." at the
+# end of a sentence is still an email address, and the old guard skipped it.
 EMAIL_PATTERN = re.compile(
-    r"(?<![\w.+-])[A-Z0-9._%+-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)*\.[A-Z]{2,}(?![\w.-])",
+    r"(?<![\w.+-])[A-Z0-9._%+-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)*\.[A-Z]{2,}(?![\w@-])",
     re.IGNORECASE,
 )
 
 # UPI handles: name@bankhandle (no dot required, e.g. name@okhdfcbank).
+# The trailing guard allows sentence punctuation and closing brackets.
 UPI_PATTERN = re.compile(
-    r"(?<![\w.@-])[A-Z0-9._-]{2,}@[A-Z][A-Z0-9]{1,}(?![\w.-])",
+    r"(?<![\w.@-])[A-Z0-9._-]{2,}@[A-Z][A-Z0-9]{1,}(?![\w@-])",
     re.IGNORECASE,
 )
 
@@ -32,9 +35,12 @@ PHONE_GROUPED_PATTERN = re.compile(r"(?<!\d)[6-9]\d{4}[\s-]\d{5}(?!\d)")
 # A bare ten-digit run is only masked when it does not look like an amount.
 BARE_MOBILE_PATTERN = re.compile(r"(?<!\d)[6-9]\d{9}(?!\d)")
 
+# A money word can sit a few words before the digits ("Budget is 9000000000",
+# "the total cost comes to ..."). Matching only the immediately preceding word
+# let a rupee figure be replaced by a phone placeholder.
 CURRENCY_CONTEXT = re.compile(
-    r"(?:₹|\brs\.?|\binr|\$|\busd|\beur|"
-    r"\bamount|\bbudget|\bcost|\bprice|\btotal|\bsalary|\bworth)\s*$",
+    r"(?:₹|\brs\.?|\binr\b|\$|\busd\b|\beur\b|"
+    r"\b(?:amount|budget|cost|price|total|salary|worth|fee|quote)\b[^\d]{0,20})$",
     re.IGNORECASE,
 )
 

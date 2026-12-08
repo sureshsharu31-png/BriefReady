@@ -130,6 +130,30 @@ def test_health_endpoint(client):
     assert response.get_json()["status"] == "ok"
 
 
+def test_health_reports_the_response_schema(client):
+    """A stale deployment can be spotted from one health call."""
+
+    body = client.get("/api/health").get_json()
+
+    assert body["schema"] == 2
+    assert body["model"]
+
+
+def test_api_responses_carry_security_headers(client):
+    response = client.get("/api/health")
+
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert response.headers["X-Frame-Options"] == "DENY"
+    assert response.headers["Referrer-Policy"] == "no-referrer"
+
+
+def test_unsupported_method_returns_json(client):
+    response = client.get("/api/analyze")
+
+    assert response.status_code == 405
+    assert response.get_json()["code"] == "method_not_allowed"
+
+
 # ==========================================
 # ERROR MAPPING
 # ==========================================
@@ -188,6 +212,27 @@ def test_rate_limit_returns_429(client, monkeypatch):
     assert first.status_code == 200
     assert second.status_code == 200
     assert third.status_code == 429
+
+
+def test_spoofed_forwarded_for_cannot_rotate_the_limit(client, monkeypatch):
+    """Only the address added by the proxy should identify the client."""
+
+    monkeypatch.setenv("RATE_LIMIT_MAX", "1")
+    patch_extraction(monkeypatch, GeminiExtraction())
+
+    first = client.post(
+        "/api/analyze",
+        json={"request": SAMPLE},
+        headers={"X-Forwarded-For": "1.1.1.1, 10.0.0.7"},
+    )
+    second = client.post(
+        "/api/analyze",
+        json={"request": SAMPLE},
+        headers={"X-Forwarded-For": "2.2.2.2, 10.0.0.7"},
+    )
+
+    assert first.status_code == 200
+    assert second.status_code == 429
 
 
 def test_disallowed_origin_gets_no_cors_header(client):

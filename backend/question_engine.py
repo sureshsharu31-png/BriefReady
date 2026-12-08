@@ -5,6 +5,8 @@ items, then missing information. Nothing is ever dropped: a field that matches
 no keyword still gets a plain "please clarify" question.
 """
 
+import re
+
 from rules import keyword_matches, load_rules
 from schemas import ClientQuestion
 
@@ -14,6 +16,32 @@ PRIORITY_MISSING = 3
 
 FALLBACK_TEMPLATE = "Can you clarify the {field} for this project?"
 FALLBACK_CATEGORY = "Other"
+
+
+def _field_text(field):
+    """The label as it reads inside a sentence (no mid-sentence capitals)."""
+
+    text = " ".join(str(field).split())
+
+    if text[:1].isupper() and not text.isupper():
+        text = text[0].lower() + text[1:]
+
+    return text
+
+
+def _ownership_question(field):
+    """"Content ownership" asks who owns the content, not who owns ownership."""
+
+    subject = re.sub(
+        r"\bownership\b", "", _field_text(field), flags=re.IGNORECASE
+    ).strip(" ,.;:-")
+
+    subject = subject or "the content"
+
+    return (
+        f"Who owns the {subject}, and who provides it? "
+        f"What happens if it arrives late?"
+    )
 
 
 def _tier_for(text):
@@ -113,10 +141,15 @@ def _missing_question(item):
         else FALLBACK_CATEGORY
     )
 
-    try:
-        question = template.format(field=item.field)
-    except (KeyError, IndexError):
-        question = FALLBACK_TEMPLATE.format(field=item.field)
+    field_text = _field_text(item.field)
+
+    if "ownership" in field_text.lower():
+        question = _ownership_question(item.field)
+    else:
+        try:
+            question = template.format(field=field_text)
+        except (KeyError, IndexError):
+            question = FALLBACK_TEMPLATE.format(field=field_text)
 
     return ClientQuestion(
         priority=PRIORITY_MISSING,

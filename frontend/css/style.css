@@ -992,3 +992,90 @@ mark.mark-active {
         scroll-behavior: auto !important;
     }
 }
+
+
+/* =====================================
+   STATUS KEY
+===================================== */
+
+.legend-key {
+    margin-top: 12px;
+    font-size: 0.875rem;
+    color: var(--muted);
+}
+
+.legend-key summary {
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.legend-key dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 6px 12px;
+    margin: 10px 0 0;
+}
+
+.legend-key dt {
+    font-weight: 600;
+    color: var(--text);
+}
+
+.legend-key dd {
+    margin: 0;
+}
+
+
+/* =====================================
+   PRINT: the brief, not the controls
+===================================== */
+
+@media print {
+    .navbar,
+    .hero,
+    .input-section,
+    .footer,
+    .skip-link,
+    .pane-tag,
+    .legend-hint,
+    .legend,
+    .legend-key,
+    .pane-actions,
+    .copy-questions,
+    .sample-row,
+    .analysis-badge {
+        display: none !important;
+    }
+
+    body {
+        background: #fff;
+        color: #000;
+    }
+
+    .main-container {
+        max-width: none;
+        padding: 0;
+    }
+
+    .split-view {
+        display: block;
+    }
+
+    .pane {
+        border: 1px solid #ccc;
+        box-shadow: none;
+        break-inside: avoid;
+        margin-bottom: 16px;
+    }
+
+    .draft-brief {
+        height: auto;
+        min-height: 0;
+        border: none;
+    }
+
+    .result-card {
+        break-inside: avoid;
+    }
+}

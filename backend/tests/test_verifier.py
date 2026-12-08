@@ -113,6 +113,17 @@ def test_span_is_missing_for_absent_text():
     assert find_quote_span("Build a site", "a mobile app") is None
 
 
+def test_repeated_phrase_uses_the_matching_context():
+    text = "Build a login page. Later we may redesign the login page with SSO."
+
+    span = find_quote_span(text, "login page", "SSO login page redesign")
+
+    assert span is not None
+    assert utf16_slice(text, span) == "login page"
+    # The second mention is the one near the SSO context.
+    assert span[0] > 20
+
+
 # ==========================================
 # DEMOTIONS
 # ==========================================
@@ -247,6 +258,51 @@ def test_one_page_versus_multi_page_conflict():
     assert "number of pages" in result.unclear[0].note
 
 
+def test_single_page_versus_separate_shop_page_conflict():
+    text = (
+        "The site must be a single page. "
+        "Add a separate shop page for ordering."
+    )
+
+    result = run(
+        text,
+        [
+            requirement("One page", "The site must be a single page"),
+            requirement("Shop page", "Add a separate shop page for ordering"),
+        ],
+    )
+
+    assert statuses(result.unclear) == ["conflict", "conflict"]
+
+
+def test_mobile_app_versus_web_only_conflict():
+    text = "We need a mobile app. It should be a web only build."
+
+    result = run(
+        text,
+        [
+            requirement("Mobile app", "We need a mobile app"),
+            requirement("Web only", "It should be a web only build"),
+        ],
+    )
+
+    assert statuses(result.unclear) == ["conflict", "conflict"]
+
+
+def test_negated_statement_is_not_compared_for_conflicts():
+    text = "We do not need a mobile app. The site must be a web only build."
+
+    result = run(
+        text,
+        [
+            requirement("Mobile app", "We do not need a mobile app"),
+            requirement("Web only", "The site must be a web only build"),
+        ],
+    )
+
+    assert statuses(result.unclear) == ["guard_disagreement"]
+
+
 def test_exclusions_are_not_compared_against_requirements():
     """ "Do not use MySQL" plus "use PostgreSQL" is agreement, not conflict."""
 
@@ -334,3 +390,58 @@ def test_questions_cover_every_unresolved_item():
     assert len(result.questions) == 2
     assert result.questions[0].priority == 2
     assert result.questions[1].priority == 3
+
+
+def test_missing_field_the_request_answers_is_dropped():
+    """The model must not invent a gap the client already filled."""
+
+    result = run(
+        "The budget is limited to Rs 50000.",
+        [],
+        missing=["Budget and cost constraints", "Launch party venue"],
+    )
+
+    fields = [item.field for item in result.missing]
+
+    assert "Budget and cost constraints" not in fields
+    assert "Launch party venue" in fields
+
+
+def test_budget_question_survives_when_only_the_word_is_mentioned():
+    """"The budget is limited" says nothing about the amount."""
+
+    result = run(
+        "The budget is limited.",
+        [],
+        missing=["Budget and cost constraints"],
+    )
+
+    assert [item.field for item in result.missing] == [
+        "Budget and cost constraints"
+    ]
+
+
+def test_deadline_is_not_missing_when_a_duration_is_stated():
+    result = run(
+        "Complete it no later than 30 days from now.",
+        [],
+        missing=["Project deadline and timeline", "Budget"],
+    )
+
+    fields = [item.field for item in result.missing]
+
+    assert "Project deadline and timeline" not in fields
+    assert "Budget" in fields
+
+
+def test_contradiction_inside_one_sentence_is_detected():
+    """Two engines named in the same quote are still a conflict."""
+
+    text = "Use MySQL and PostgreSQL for the database."
+
+    result = run(text, [requirement("Use MySQL and PostgreSQL", text)])
+
+    assert result.confirmed == []
+    assert statuses(result.unclear) == ["conflict"]
+    assert "this sentence" in result.unclear[0].note.lower()
+    assert "mysql" in result.unclear[0].note.lower()

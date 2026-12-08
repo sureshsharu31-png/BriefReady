@@ -113,12 +113,14 @@ def to_utf16_span(text, start, end):
 # EVIDENCE QUOTE MATCHING
 # ==========================================
 
-def find_quote_span(original_text, quote):
+def find_quote_span(original_text, quote, context=""):
     """Locate quote in original_text and return a UTF-16 span.
 
-    Matching ignores case and quote style, and tolerates repeated phrases by
-    taking the first occurrence. Returns None when the quote is absent, which
-    is what marks an AI claim as unverified.
+    Matching ignores case and quote style. When a phrase appears more than
+    once, the occurrence whose surroundings share the most words with the
+    extracted item wins, so a second mention of "login page" is not highlighted
+    at the first mention. Returns None when the quote is absent, which is what
+    marks an AI claim as unverified.
     """
 
     if not isinstance(original_text, str) or not isinstance(quote, str):
@@ -131,13 +133,53 @@ def find_quote_span(original_text, quote):
 
     normalized_text, spans = normalize_with_map(original_text)
 
-    match = re.search(re.escape(normalized_quote), normalized_text)
+    starts = []
+    search_from = 0
 
-    if match is None:
+    while True:
+        found = normalized_text.find(normalized_quote, search_from)
+
+        if found == -1:
+            break
+
+        starts.append(found)
+        search_from = found + 1
+
+    if not starts:
         return None
 
-    start = match.start()
-    end = match.end()
+    start = starts[0]
+
+    if len(starts) > 1 and context:
+        context_words = _content_words(context)
+        best_score = -1.0
+
+        for candidate in starts:
+            quote_end = candidate + len(normalized_quote)
+            score = 0.0
+
+            # Words nearer this occurrence count for more, so a mention next to
+            # "SSO" beats an identical phrase earlier in the request.
+            for word in context_words:
+                position = normalized_text.find(word)
+
+                while position != -1:
+                    if candidate <= position < quote_end:
+                        distance = 0
+                    else:
+                        distance = min(
+                            abs(position - candidate),
+                            abs(position - quote_end),
+                        )
+
+                    score += 1.0 / (1 + distance)
+                    position = normalized_text.find(word, position + 1)
+
+            if score > best_score:
+                best_score = score
+                start = candidate
+
+    end = start + len(normalized_quote)
 
     original_start = spans[start][0]
     original_end = spans[end - 1][1]
@@ -189,6 +231,10 @@ def detect_conflicts(requirements, rules=None):
 
     Excluded items are never compared: "do not use MySQL" plus "use
     PostgreSQL" is agreement, not a conflict.
+
+    A single requirement can also contradict itself ("Use MySQL and
+    PostgreSQL"), so each quote is checked against the rules on its own as
+    well as against the other quotes.
     """
 
     rules = rules or load_rules()
@@ -204,7 +250,29 @@ def detect_conflicts(requirements, rules=None):
             if first.kind == "excluded":
                 continue
 
-            first_hits = _matched_groups(first.source_quote, rule)
+            # "We do not need a mobile app" is not an instruction to build one,
+            # so it cannot contradict a web-only requirement.
+            if analyze_clause(first.source_quote) == "negated":
+                continue
+
+            own_hits = _matched_groups(first.source_quote, rule)
+
+            if len(own_hits) >= 2:
+                conflicts.append(
+                    {
+                        "rule_id": rule.get("id", "conflict"),
+                        "label": rule.get("label", "requirement"),
+                        "indexes": (first_index, first_index),
+                        "values": (
+                            groups[own_hits[0]].get("label", ""),
+                            groups[own_hits[1]].get("label", ""),
+                        ),
+                        "items": (first.item, first.item),
+                        "self": True,
+                    }
+                )
+
+            first_hits = own_hits
 
             if not first_hits:
                 continue
@@ -215,6 +283,9 @@ def detect_conflicts(requirements, rules=None):
                 second = requirements[second_index]
 
                 if second.kind == "excluded":
+                    continue
+
+                if analyze_clause(second.source_quote) == "negated":
                     continue
 
                 second_hits = _matched_groups(
@@ -239,6 +310,61 @@ def detect_conflicts(requirements, rules=None):
                     )
 
     return conflicts
+
+
+# ==========================================
+# MISSING-INFORMATION COVERAGE
+# ==========================================
+
+# Fields that ask for a date, and the date shapes that answer them.
+DATE_FIELDS = (
+    "deadline",
+    "timeline",
+    "due date",
+    "launch date",
+    "delivery date",
+    "completion date",
+)
+
+MONEY_FIELDS = ("budget", "cost", "price", "payment", "salary", "fee")
+MONEY_EXPRESSION = re.compile(r"(?:₹|\brs\.?|\binr\b|\$|\b\d)", re.IGNORECASE)
+
+DATE_EXPRESSION = re.compile(
+    r"(?:\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?"
+    r"|\b\d+\s*(?:day|days|week|weeks|month|months|year|years)\b"
+    r"|\b(?:january|february|march|april|may|june|july|august|september"
+    r"|october|november|december)\b"
+    r"|\bq[1-4]\b)",
+    re.IGNORECASE,
+)
+
+
+def field_is_answered(field, request_text):
+    """True when the request already talks about the field we call missing.
+
+    The model proposes the missing list; nothing else checks it. Without this,
+    a request that states its deadline in days could still be told the deadline
+    is missing, which is the same kind of invented fact as a fabricated quote.
+    The check is deliberately conservative: any shared content word counts as
+    covered, because a needless question is cheaper than a false gap.
+    """
+
+    lowered = str(field).lower()
+
+    if any(term in lowered for term in DATE_FIELDS):
+        return bool(DATE_EXPRESSION.search(request_text))
+
+    shared = _content_words(field) & _content_words(request_text)
+
+    if not shared:
+        return False
+
+    # A money word alone is not an answer: "the budget is limited" still has
+    # no amount, so the question is still worth asking.
+    if any(term in lowered for term in MONEY_FIELDS):
+        return bool(MONEY_EXPRESSION.search(request_text))
+
+    return True
 
 
 # ==========================================
@@ -275,7 +401,7 @@ def verify_extraction(
         quote = requirement.source_quote
         kind = requirement.kind
 
-        span = find_quote_span(original_text, quote)
+        span = find_quote_span(original_text, quote, item)
 
         # ---- 1. Evidence is mandatory for every kind of claim ----
         # This is what blocks fabricated quotes and fabricated exclusions.
@@ -298,11 +424,26 @@ def verify_extraction(
         # ---- 2. Conflicts need a human decision ----
         if index in conflicts_by_index:
             conflict = conflicts_by_index[index][0]
-            other_item = (
-                conflict["items"][1]
-                if conflict["items"][0] == item
-                else conflict["items"][0]
-            )
+
+            if conflict.get("self"):
+                note = (
+                    f"This sentence asks for both "
+                    f"{conflict['values'][0]} and "
+                    f"{conflict['values'][1]} for the "
+                    f"{conflict['label']}. Confirm which one applies."
+                )
+            else:
+                other_item = (
+                    conflict["items"][1]
+                    if conflict["items"][0] == item
+                    else conflict["items"][0]
+                )
+                note = (
+                    f"Conflicts with \"{other_item}\" on "
+                    f"{conflict['label']}: "
+                    f"{conflict['values'][0]} vs "
+                    f"{conflict['values'][1]}."
+                )
 
             unclear.append(
                 UnclearItem(
@@ -311,12 +452,7 @@ def verify_extraction(
                     span=span,
                     status="conflict",
                     risk="high",
-                    note=(
-                        f"Conflicts with \"{other_item}\" on "
-                        f"{conflict['label']}: "
-                        f"{conflict['values'][0]} vs "
-                        f"{conflict['values'][1]}."
-                    ),
+                    note=note,
                 )
             )
             continue
@@ -475,6 +611,11 @@ def verify_extraction(
             continue
 
         seen_fields.add(label.lower())
+
+        # The model proposes gaps; it cannot be trusted to spot that the
+        # request already answered one.
+        if field_is_answered(label, original_text):
+            continue
 
         missing.append(
             MissingItem(
