@@ -1,0 +1,232 @@
+{
+  "version": 2,
+  "description": "Single source of truth for BriefReady: risk tiers, client-question tiers, vague wording and conflict rules.",
+
+  "risk_tiers": {
+    "high": [
+      "scope",
+      "feature",
+      "functionality",
+      "deliverable",
+      "deadline",
+      "timeline",
+      "budget",
+      "cost",
+      "price",
+      "purpose",
+      "objective",
+      "payment",
+      "gateway",
+      "critical",
+      "compliance",
+      "legal",
+      "launch"
+    ],
+    "medium": [
+      "database",
+      "hosting",
+      "deployment",
+      "authentication",
+      "security",
+      "user role",
+      "users",
+      "content",
+      "ownership",
+      "technology",
+      "framework",
+      "integration",
+      "third-party",
+      "accessibility",
+      "support"
+    ],
+    "low": [
+      "colour",
+      "color",
+      "font",
+      "visual",
+      "ui preference",
+      "ui/ux",
+      "design",
+      "design reference",
+      "design preference",
+      "style",
+      "tone",
+      "brand"
+    ]
+  },
+
+  "question_tiers": [
+    {
+      "tier": 1,
+      "category": "Scope",
+      "keywords": [
+        "feature",
+        "scope",
+        "functionality",
+        "deliverable",
+        "purpose",
+        "objective",
+        "user role",
+        "users",
+        "framework",
+        "database",
+        "hosting",
+        "deployment",
+        "technology",
+        "platform",
+        "payment",
+        "gateway",
+        "security",
+        "integration",
+        "accessibility"
+      ],
+      "template": "What exactly should be delivered for the {field}? Please list the features, people who will use it, and any must-have constraints."
+    },
+    {
+      "tier": 2,
+      "category": "Timeline",
+      "keywords": [
+        "timeline",
+        "deadline",
+        "budget",
+        "cost",
+        "price",
+        "launch date",
+        "delivery date"
+      ],
+      "template": "What is the {field} for this project?"
+    },
+    {
+      "tier": 3,
+      "category": "Content",
+      "keywords": [
+        "content",
+        "copy",
+        "ownership",
+        "ip",
+        "intellectual property",
+        "assets",
+        "documents",
+        "images",
+        "photos",
+        "media",
+        "materials"
+      ],
+      "template": "Who will provide the {field}, who owns it, and what happens if it arrives late?"
+    },
+    {
+      "tier": 4,
+      "category": "Style",
+      "keywords": [
+        "design",
+        "visual",
+        "colour",
+        "color",
+        "font",
+        "style",
+        "theme",
+        "ui",
+        "ux",
+        "brand",
+        "tone",
+        "look"
+      ],
+      "template": "Do you have a preference or reference for the {field}?"
+    }
+  ],
+
+  "vague_terms": [
+    "modern",
+    "simple",
+    "asap",
+    "quickly",
+    "user-friendly",
+    "user friendly",
+    "clean",
+    "nice",
+    "intuitive",
+    "professional",
+    "seamless",
+    "sleek",
+    "robust",
+    "best",
+    "high quality",
+    "high-quality",
+    "innovative",
+    "state of the art",
+    "cutting edge",
+    "soon",
+    "fast",
+    "easy to use",
+    "etc",
+    "and so on"
+  ],
+
+  "conflict_rules": [
+    {
+      "id": "database",
+      "label": "database engine",
+      "groups": [
+        { "label": "MySQL", "terms": ["mysql"] },
+        { "label": "PostgreSQL", "terms": ["postgresql", "postgres"] },
+        { "label": "SQLite", "terms": ["sqlite"] },
+        { "label": "MongoDB", "terms": ["mongodb", "mongo"] },
+        { "label": "Oracle", "terms": ["oracle"] },
+        { "label": "DynamoDB", "terms": ["dynamodb"] },
+        { "label": "Firestore", "terms": ["firestore"] }
+      ]
+    },
+    {
+      "id": "page-count",
+      "label": "number of pages",
+      "groups": [
+        { "label": "a single page", "terms": ["one page", "one-page", "single page", "single-page"] },
+        { "label": "multiple pages", "terms": ["multi page", "multi-page", "multiple pages", "several pages", "many pages"] }
+      ]
+    },
+    {
+      "id": "frontend-framework",
+      "label": "frontend framework",
+      "groups": [
+        { "label": "React", "terms": ["react"] },
+        { "label": "Angular", "terms": ["angular"] },
+        { "label": "Vue", "terms": ["vue"] },
+        { "label": "Svelte", "terms": ["svelte"] }
+      ]
+    },
+    {
+      "id": "backend-language",
+      "label": "backend language",
+      "groups": [
+        { "label": "Python", "terms": ["python"] },
+        { "label": "PHP", "terms": ["php"] },
+        { "label": "Node.js", "terms": ["node.js", "nodejs", "node"] },
+        { "label": "Java", "terms": ["java"] },
+        { "label": "Ruby", "terms": ["ruby"] }
+      ]
+    },
+    {
+      "id": "payment-provider",
+      "label": "payment provider",
+      "groups": [
+        { "label": "Stripe", "terms": ["stripe"] },
+        { "label": "Razorpay", "terms": ["razorpay"] },
+        { "label": "PayPal", "terms": ["paypal"] }
+      ]
+    },
+    {
+      "id": "default-theme",
+      "label": "default theme",
+      "groups": [
+        { "label": "a dark theme", "terms": ["dark mode", "dark theme"] },
+        { "label": "a light theme", "terms": ["light mode", "light theme"] }
+      ]
+    }
+  ],
+
+  "limits": {
+    "max_requirements": 40,
+    "max_missing": 25,
+    "max_dod": 20
+  }
+}
