@@ -1,4 +1,4 @@
-﻿.env
+.env
 .env.*
 !.env.example
 .venv/
@@ -9,3 +9,5 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .vscode/
+node_modules/
+*.zip

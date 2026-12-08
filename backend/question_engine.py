@@ -1,74 +1,150 @@
+"""Client questions.
 
-import json
-from pathlib import Path
+One specific question per unresolved item. Conflicts come first, then unclear
+items, then missing information. Nothing is ever dropped: a field that matches
+no keyword still gets a plain "please clarify" question.
+"""
 
+from rules import keyword_matches, load_rules
+from schemas import ClientQuestion
 
-DEPENDENCIES_FILE = Path(__file__).resolve().parent / "dependencies.json"
+PRIORITY_CONFLICT = 1
+PRIORITY_UNCLEAR = 2
+PRIORITY_MISSING = 3
 
-
-QUESTION_TEMPLATES = {
-    "Scope": {
-        "category": "Scope",
-        "question": "Please confirm the required technical stack, database, hosting platform, and whether optional integrations such as payment are in scope."
-    },
-    "Timeline": {
-        "category": "Timeline",
-        "question": "What is the expected deadline and budget for this project?"
-    },
-    "Content Ownership": {
-        "category": "Content",
-        "question": "Who will provide the content, assets, and other required materials?"
-    },
-    "Visual Preferences": {
-        "category": "Style",
-        "question": "Do you have any preferred colours, fonts, or design references?"
-    },
-}
+FALLBACK_TEMPLATE = "Can you clarify the {field} for this project?"
+FALLBACK_CATEGORY = "Other"
 
 
-def load_dependencies():
-    with open(DEPENDENCIES_FILE, "r", encoding="utf-8") as file:
-        return json.load(file)
+def _tier_for(text):
+    """Return the question tier whose keywords match text, or None."""
+
+    tiers = sorted(
+        load_rules().get("question_tiers", []),
+        key=lambda tier: tier.get("tier", 99),
+    )
+
+    for tier in tiers:
+        if keyword_matches(text, tier.get("keywords", [])):
+            return tier
+
+    return None
 
 
-def generate_questions(missing_items):
-    dependencies = load_dependencies()
+def _category_for(text):
+    tier = _tier_for(text)
+
+    if tier:
+        return tier.get("category", FALLBACK_CATEGORY)
+
+    return FALLBACK_CATEGORY
+
+
+def _conflict_question(conflict):
+    first, second = conflict["values"]
+
+    return ClientQuestion(
+        priority=PRIORITY_CONFLICT,
+        category="Conflict",
+        question=(
+            f"You asked for both {first} and {second} for the "
+            f"{conflict['label']}. Which one should we follow?"
+        ),
+        reason="Two statements in the request cannot both be true.",
+    )
+
+
+def _unclear_question(item):
+    category = _category_for(item.item)
+    quote = item.source_quote
+
+    if item.status == "unverified":
+        question = (
+            f'We could not find "{quote}" in your request. What did you '
+            f"mean for: {item.item}?"
+        )
+    elif item.status == "conflict":
+        question = (
+            f'"{item.item}" contradicts another requirement. Which version '
+            f"is correct? {item.note}"
+        )
+    elif item.status == "downgraded_vague":
+        terms = ", ".join(item.vague_terms) or "vague wording"
+        question = (
+            f'You described "{item.item}" as {terms}. What would a good '
+            f"result look like in concrete, checkable terms?"
+        )
+    elif item.status == "guard_disagreement":
+        question = (
+            f'You wrote "{quote}". Should "{item.item}" be included in '
+            f"this project or left out?"
+        )
+    elif item.status == "negated_fragment":
+        question = (
+            f'You rejected part of "{quote}". Should "{item.item}" be in '
+            f"scope or not?"
+        )
+    else:
+        question = (
+            f'You wrote "{quote}". Is "{item.item}" a firm requirement, '
+            f"or optional?"
+        )
+
+    return ClientQuestion(
+        priority=PRIORITY_UNCLEAR,
+        category=category,
+        question=question,
+        reason=item.note or "The requirement needs clarification.",
+    )
+
+
+def _missing_question(item):
+    tier = _tier_for(item.field)
+
+    template = (
+        tier.get("template", FALLBACK_TEMPLATE)
+        if tier
+        else FALLBACK_TEMPLATE
+    )
+
+    category = (
+        tier.get("category", FALLBACK_CATEGORY)
+        if tier
+        else FALLBACK_CATEGORY
+    )
+
+    try:
+        question = template.format(field=item.field)
+    except (KeyError, IndexError):
+        question = FALLBACK_TEMPLATE.format(field=item.field)
+
+    return ClientQuestion(
+        priority=PRIORITY_MISSING,
+        category=category,
+        question=question,
+        reason=f"Not stated in the request: {item.field}.",
+    )
+
+
+def generate_questions(
+    unclear=None,
+    missing=None,
+    excluded=None,
+    conflicts=None,
+):
+    """Build the ordered client question list."""
 
     questions = []
-    added_tiers = set()
 
-    # Process missing items in their existing priority order.
-    for item in missing_items:
-        field = item.field.lower()
+    for conflict in conflicts or []:
+        questions.append(_conflict_question(conflict))
 
-        for dependency_name, details in dependencies.items():
-            keywords = [
-                keyword.lower()
-                for keyword in details["keywords"]
-            ]
+    for item in unclear or []:
+        questions.append(_unclear_question(item))
 
-            if not any(keyword in field for keyword in keywords):
-                continue
+    for item in missing or []:
+        questions.append(_missing_question(item))
 
-            tier = details["tier"]
-
-            if tier in added_tiers:
-                break
-
-            template = QUESTION_TEMPLATES.get(dependency_name)
-
-            if template is None:
-                break
-
-            questions.append({
-                "tier": tier,
-                "category": template["category"],
-                "question": template["question"]
-            })
-
-            added_tiers.add(tier)
-            break
-
-    questions.sort(key=lambda question: question["tier"])
+    questions.sort(key=lambda question: question.priority)
 
     return questions

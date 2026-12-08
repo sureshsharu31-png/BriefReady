@@ -1,81 +1,39 @@
+"""Risk scoring for missing information.
 
-import json
-from pathlib import Path
+Tiers come from dependencies.json (risk_tiers) and are matched on whole words.
+"""
+
+from rules import keyword_matches, load_rules
+
+RISK_ORDER = {"high": 0, "med": 1, "low": 2}
+
+DEFAULT_RISK = "med"
 
 
-DEPENDENCIES_FILE = Path(__file__).resolve().parent / "dependencies.json"
+def classify_risk(text):
+    """Return "high", "med" or "low" for a piece of text."""
 
+    tiers = load_rules()["risk_tiers"]
 
-def load_dependencies():
-    with open(DEPENDENCIES_FILE, "r", encoding="utf-8") as file:
-        return json.load(file)
+    if keyword_matches(text, tiers.get("high", [])):
+        return "high"
+
+    if keyword_matches(text, tiers.get("medium", [])):
+        return "med"
+
+    if keyword_matches(text, tiers.get("low", [])):
+        return "low"
+
+    return DEFAULT_RISK
 
 
 def assess_missing_risks(missing_items):
-    """
-    Assign risk levels using existing risk rules
-    and dependency categories.
-    """
-
-    dependencies = load_dependencies()
-
-    high_risk_keywords = [
-        "scope", "feature", "functionality", "deliverable",
-        "deadline", "timeline", "budget", "cost",
-        "purpose", "objective", "payment", "gateway",
-        "integration", "third-party", "security",
-        "authentication", "critical", "compliance"
-    ]
-
-    medium_risk_keywords = [
-        "database", "hosting", "deployment",
-        "user role", "content", "ownership",
-        "technology", "framework"
-    ]
-
-    low_risk_keywords = [
-        "colour", "color", "font", "visual",
-        "ui preference", "design preference", "style"
-    ]
-
-    # Map dependency categories to risk levels.
-    category_risks = {
-        "Scope": "high",
-        "Timeline": "high",
-        "Budget": "high",
-        "Content Ownership": "med",
-        "Visual Preferences": "low"
-    }
+    """Assign risk from the rules file and sort high risk first."""
 
     for item in missing_items:
-        field = item.field.lower()
-
-        if any(word in field for word in high_risk_keywords):
-            item.risk = "high"
-
-        elif any(word in field for word in medium_risk_keywords):
-            item.risk = "med"
-
-        elif any(word in field for word in low_risk_keywords):
-            item.risk = "low"
-
-        else:
-            item.risk = "med"
-
-            for category, details in dependencies.items():
-                keywords = [word.lower() for word in details["keywords"]]
-
-                if any(word in field for word in keywords):
-                    item.risk = category_risks.get(category, "med")
-                    break
-
-    risk_order = {
-        "high": 0,
-        "med": 1,
-        "low": 2
-    }
+        item.risk = classify_risk(item.field)
 
     return sorted(
         missing_items,
-        key=lambda item: risk_order[item.risk]
+        key=lambda item: RISK_ORDER.get(item.risk, 1),
     )
