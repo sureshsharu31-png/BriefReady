@@ -1,0 +1,213 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="BriefReady - AI-powered project brief analysis">
+    <title>BriefReady | Project Brief Review</title>
+
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+
+<body>
+
+    <!-- Navigation -->
+    <header class="navbar">
+        <div class="brand">
+            <div class="brand-icon">B</div>
+            <span>Brief<span class="brand-highlight">Ready</span></span>
+        </div>
+
+        <div class="nav-right">
+            <span class="status-indicator">
+                <span class="status-dot"></span>
+                AI Workspace
+            </span>
+        </div>
+    </header>
+
+
+    <!-- Main Content -->
+    <main class="main-container">
+
+        <!-- Hero Section -->
+        <section class="hero">
+            <div class="eyebrow">
+                <span class="eyebrow-dot"></span>
+                AI-POWERED PROJECT ANALYSIS
+            </div>
+
+            <h1>Turn vague ideas into<br>
+                <span class="gradient-text">clear project briefs.</span>
+            </h1>
+
+            <p class="hero-description">
+                Transform unclear project requests into structured,
+                actionable requirements with AI-powered analysis.
+            </p>
+        </section>
+
+
+        <!-- Request Input -->
+        <section class="input-section">
+
+            <div class="section-heading">
+                <div>
+                    <h2>Project Request</h2>
+                    <p>Start by describing your project in your own words.</p>
+                </div>
+
+                <span class="step-label">STEP 01</span>
+            </div>
+
+            <div class="input-card">
+
+                <label for="projectRequest">Your project description</label>
+
+                <textarea
+                    id="projectRequest"
+                    placeholder="Example: Build a student attendance website using Python. Include student login and attendance reports. Maybe add payment integration. Complete it within 30 days."
+                    rows="6"
+                    maxlength="3000"
+                ></textarea>
+                <p class="privacy-notice">
+    Privacy notice: Email addresses, phone numbers and UPI IDs are
+    automatically masked before AI analysis. Please avoid sharing
+    sensitive personal information. Masking is not guaranteed.
+</p>
+
+                <div class="input-footer">
+                    <span id="characterCount">0 / 10000 characters</span>
+
+                    <button id="analyzeBtn" class="analyze-button" type="button">
+                        <span>Analyze Request</span>
+                        <span class="button-arrow">→</span>
+                    </button>
+                </div>
+
+            </div>
+
+            <p id="statusMessage" class="status-message" role="status" aria-live="polite"></p>
+
+        </section>
+
+
+        <!-- Analysis Results -->
+        <section id="resultsSection" class="results-section" hidden>
+
+            <div class="results-heading">
+                <div>
+                    <span class="step-label">STEP 02</span>
+                    <h2>Analysis Results</h2>
+                    <p>Review what the AI discovered in your project request.</p>
+                </div>
+
+                <span class="analysis-badge">AI Analysis</span>
+            </div>
+
+
+            <!-- Original Request -->
+            <div class="original-request-card">
+                <h3>Original Request</h3>
+                <p id="originalRequest"></p>
+            </div>
+
+
+            <!-- Result Cards -->
+            <div class="results-grid">
+
+                <article class="result-card confirmed-card">
+                    <div class="result-card-heading">
+                        <div class="result-icon">✓</div>
+                        <div>
+                            <h3>Confirmed Requirements</h3>
+                            <p>Clearly stated requirements</p>
+                        </div>
+                    </div>
+                    <div id="confirmedResults" class="result-content"></div>
+                </article>
+
+
+                <article class="result-card unclear-card">
+                    <div class="result-card-heading">
+                        <div class="result-icon">?</div>
+                        <div>
+                            <h3>Unclear Requirements</h3>
+                            <p>Requirements needing clarification</p>
+                        </div>
+                    </div>
+                    <div id="unclearResults" class="result-content"></div>
+                </article>
+
+
+                <article class="result-card missing-card">
+                    <div class="result-card-heading">
+                        <div class="result-icon">!</div>
+                        <div>
+                            <h3>Missing Information</h3>
+                            <p>Important details not provided</p>
+                        </div>
+                    </div>
+                    <div id="missingResults" class="result-content"></div>
+                </article>
+
+
+                <article class="result-card excluded-card">
+                    <div class="result-card-heading">
+                        <div class="result-icon">×</div>
+                        <div>
+                            <h3>Excluded Items</h3>
+                            <p>Items outside the agreed scope</p>
+                        </div>
+                    </div>
+                    <div id="excludedResults" class="result-content"></div>
+                </article>
+
+
+                <article class="result-card done-card">
+                    <div class="result-card-heading">
+                        <div class="result-icon">◎</div>
+                        <div>
+                            <h3>Definition of Done</h3>
+                            <p>Conditions for project completion</p>
+                        </div>
+                    </div>
+                    <div id="definitionResults" class="result-content"></div>
+                </article>
+
+
+                <article class="result-card questions-card">
+                    <div class="result-card-heading">
+                        <div class="result-icon">?</div>
+                        <div>
+                            <h3>Client Questions</h3>
+                            <p>Questions to resolve uncertainties</p>
+                        </div>
+                    </div>
+                    <div id="questionResults" class="result-content"></div>
+                </article>
+
+            </div>
+
+        </section>
+
+    </main>
+
+
+    <!-- Footer -->
+    <footer class="footer">
+        <p>BriefReady · Project Brief Review</p>
+        <span>Built to make project requirements clearer.</span>
+    </footer>
+
+
+    <!-- JavaScript -->
+    <script src="js/api.js"></script>
+    <script src="js/app.js"></script>
+
+</body>
+</html>

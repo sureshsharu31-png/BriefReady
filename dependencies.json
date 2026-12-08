@@ -1,0 +1,45 @@
+
+{
+  "high": [
+    "scope",
+    "feature",
+    "functionality",
+    "deliverable",
+    "deadline",
+    "timeline",
+    "budget",
+    "cost",
+    "purpose",
+    "objective",
+    "payment",
+    "gateway",
+    "critical",
+    "compliance"
+  ],
+  "medium": [
+    "database",
+    "hosting",
+    "deployment",
+    "authentication",
+    "security",
+    "user role",
+    "content",
+    "ownership",
+    "technology",
+    "framework",
+    "integration",
+    "third-party"
+  ],
+  "low": [
+    "colour",
+    "color",
+    "font",
+    "visual",
+    "ui preference",
+    "ui/ux",
+    "design",
+    "design reference",
+    "design preference",
+    "style"
+  ]
+}

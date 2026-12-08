@@ -1,0 +1,71 @@
+
+{
+  "Scope": {
+    "keywords": [
+      "scope",
+      "feature",
+      "functionality",
+      "deliverable",
+      "purpose",
+      "objective",
+      "user role",
+      "framework",
+      "database",
+      "hosting",
+      "deployment",
+      "technology",
+      "platform",
+      "payment",
+      "gateway",
+      "security",
+      "authentication",
+      "integration"
+    ],
+    "tier": 1,
+    "depends_on": []
+  },
+  "Timeline": {
+    "keywords": [
+      "timeline",
+      "deadline",
+      "duration",
+      "schedule"
+    ],
+    "tier": 2,
+    "depends_on": ["Scope"]
+  },
+  "Budget": {
+    "keywords": [
+      "budget",
+      "cost",
+      "price",
+      "expense"
+    ],
+    "tier": 2,
+    "depends_on": ["Scope"]
+  },
+  "Content Ownership": {
+    "keywords": [
+      "content",
+      "ownership",
+      "assets",
+      "documents",
+      "intellectual property"
+    ],
+    "tier": 3,
+    "depends_on": ["Scope"]
+  },
+  "Visual Preferences": {
+    "keywords": [
+      "design",
+      "visual",
+      "colour",
+      "color",
+      "font",
+      "style",
+      "ui"
+    ],
+    "tier": 4,
+    "depends_on": ["Scope"]
+  }
+}
