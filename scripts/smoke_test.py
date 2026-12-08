@@ -127,13 +127,16 @@ def main():
                 ),
                 f"{len(analysis.get('questions', []))} question(s)",
             )
+            vague = [
+                item.get("item", "")
+                for item in analysis.get("confirmed", [])
+                if "simple"
+                in (item.get("item", "") + item.get("source_quote", "")).lower()
+            ]
             passed &= check(
                 "vague wording is not confirmed",
-                not any(
-                    "simple" in (item.get("item", "") + item.get("source_quote", "")).lower()
-                    for item in analysis.get("confirmed", [])
-                ),
-                "no confirmed item says 'simple'",
+                not vague,
+                f"confirmed despite vague wording: {vague[0][:80]}" if vague else "",
             )
             passed &= check(
                 "no raw exception text in response",

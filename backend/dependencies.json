@@ -237,9 +237,73 @@
     }
   ],
 
+  "domain_blockers": [
+    {
+      "id": "event",
+      "label": "event or booking",
+      "keywords": [
+        "event",
+        "ticket",
+        "booking",
+        "registration",
+        "attendee",
+        "venue",
+        "wedding",
+        "conference",
+        "salon appointment"
+      ],
+      "blockers": [
+        "Payment, refunds and cancellation policy",
+        "On-site wifi and check-in hardware",
+        "Attendee data protection and consent",
+        "Capacity limits and overbooking rules"
+      ]
+    },
+    {
+      "id": "commerce",
+      "label": "online store",
+      "keywords": [
+        "shop",
+        "store",
+        "product",
+        "cart",
+        "checkout",
+        "inventory",
+        "catalogue",
+        "catalog",
+        "sku"
+      ],
+      "blockers": [
+        "Shipping zones, rates and returns",
+        "Tax handling per region",
+        "Stock levels and what happens when an item sells out",
+        "Payment provider and settlement account"
+      ]
+    },
+    {
+      "id": "mobile",
+      "label": "mobile app",
+      "keywords": [
+        "mobile app",
+        "ios",
+        "android",
+        "app store",
+        "play store",
+        "native app"
+      ],
+      "blockers": [
+        "Store review and release timeline",
+        "Device and OS versions to support",
+        "Push notification permissions",
+        "App signing and store accounts"
+      ]
+    }
+  ],
+
   "limits": {
     "max_requirements": 40,
     "max_missing": 25,
-    "max_dod": 20
+    "max_dod": 20,
+    "max_proposed_blockers": 4
   }
 }

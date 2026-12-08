@@ -724,6 +724,11 @@ mark.mark-active {
     color: var(--primary-dark);
 }
 
+.proposed-card .result-icon {
+    background: #eef0ff;
+    color: var(--primary-dark);
+}
+
 .done-card .result-icon {
     background: #eaf2ff;
     color: #2b5a9e;

@@ -6,7 +6,9 @@ import gemini_service
 from gemini_service import (
     DEFAULT_MODEL,
     GeminiConfigurationError,
+    GeminiRateLimitError,
     GeminiTimeoutError,
+    GeminiUnavailableError,
     GeminiUpstreamError,
     build_prompt,
     model_name,
@@ -162,3 +164,44 @@ def test_other_failures_are_upstream_errors():
     error = gemini_service._classify_failure(RuntimeError("connection reset"))
 
     assert isinstance(error, GeminiUpstreamError)
+    assert not isinstance(
+        error, (GeminiRateLimitError, GeminiUnavailableError)
+    )
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "429 Too Many Requests",
+        "Quota exceeded for this project",
+        "RESOURCE_EXHAUSTED: per-minute limit",
+    ],
+)
+def test_rate_limit_failures_are_classified(message):
+    error = gemini_service._classify_failure(RuntimeError(message))
+
+    assert isinstance(error, GeminiRateLimitError)
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "503 Service Unavailable",
+        "The model is overloaded",
+        "Service temporarily unavailable",
+    ],
+)
+def test_unavailable_failures_are_classified(message):
+    error = gemini_service._classify_failure(RuntimeError(message))
+
+    assert isinstance(error, GeminiUnavailableError)
+
+
+def test_a_status_string_does_not_beat_the_timeout_check():
+    """A deadline message is a timeout even if it also mentions retries."""
+
+    error = gemini_service._classify_failure(
+        RuntimeError("Deadline exceeded after 45000ms")
+    )
+
+    assert isinstance(error, GeminiTimeoutError)

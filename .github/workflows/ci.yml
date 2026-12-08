@@ -16,6 +16,8 @@ jobs:
         run: pip install -r backend/requirements-dev.txt
       - name: Run tests
         run: python -m pytest
+      - name: Run Round 1 test cases TC-01 to TC-06
+        run: python scripts/tc_suite.py
 
   frontend:
     runs-on: ubuntu-latest
@@ -28,3 +30,19 @@ jobs:
         run: node --check frontend/js/app.js && node --check frontend/js/core.js
       - name: Run tests
         run: node --test frontend/tests/core.test.js
+      - name: Check WCAG contrast
+        run: python3 scripts/check_contrast.py
+
+  deployed:
+    # Runs only when the repository variable SMOKE_URL is set, so forks and
+    # pull requests do not depend on a live deployment. Set SMOKE_URL to
+    # https://briefready-1-1xpt.onrender.com under Settings -> Variables.
+    if: ${{ vars.SMOKE_URL != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Smoke test the deployment
+        run: python scripts/smoke_test.py "${{ vars.SMOKE_URL }}"

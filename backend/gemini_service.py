@@ -44,6 +44,14 @@ class GeminiUpstreamError(GeminiError):
     """The upstream call failed or returned something unusable."""
 
 
+class GeminiRateLimitError(GeminiUpstreamError):
+    """The provider is refusing traffic: quota or per-minute limit."""
+
+
+class GeminiUnavailableError(GeminiUpstreamError):
+    """The provider is temporarily down or overloaded."""
+
+
 # ==========================================
 # CLIENT
 # ==========================================
@@ -165,6 +173,13 @@ the price, the deadline or what gets delivered.
 Finally, propose completion criteria under proposed_dod. They are suggestions
 for the client to approve, not commitments.
 
+If this is not a standard website or web app, also list proposed_blockers: at
+most four things a specialist in that domain would have to settle before
+quoting (for example hardware, compliance, logistics or safety). Each is a
+short noun phrase naming the blocker, not a question and not a requirement.
+Never repeat a missing entry. Leave proposed_blockers empty for a standard
+website or web app.
+
 Return JSON only, matching the supplied schema."""
 
 
@@ -200,14 +215,48 @@ def build_prompt(project_text):
 
 TIMEOUT_HINTS = ("timeout", "timed out", "deadline", "time out")
 
+RATE_LIMIT_HINTS = (
+    "429",
+    "rate limit",
+    "rate_limit",
+    "quota",
+    "resource exhausted",
+    "resource_exhausted",
+    "too many requests",
+)
+
+UNAVAILABLE_HINTS = (
+    "503",
+    "service unavailable",
+    "unavailable",
+    "overloaded",
+)
+
 
 def _classify_failure(exc):
+    """Map a provider exception to an error the API can explain.
+
+    The message is inspected rather than the exception type because the GenAI
+    SDK surfaces provider statuses as plain exceptions. Users get a different
+    message and status for "slow" versus "busy" versus "broken".
+    """
+
     message = str(exc).lower()
 
     if isinstance(exc, TimeoutError) or any(
         hint in message for hint in TIMEOUT_HINTS
     ):
         return GeminiTimeoutError("The analysis model timed out.")
+
+    if any(hint in message for hint in RATE_LIMIT_HINTS):
+        return GeminiRateLimitError(
+            "The analysis model is rate limited right now."
+        )
+
+    if any(hint in message for hint in UNAVAILABLE_HINTS):
+        return GeminiUnavailableError(
+            "The analysis model is temporarily unavailable."
+        )
 
     return GeminiUpstreamError("The analysis model request failed.")
 
@@ -331,6 +380,10 @@ def _parse_lenient(text):
         missing=clean_list(payload.get("missing"), limits["max_missing"]),
         proposed_dod=clean_list(
             payload.get("proposed_dod"), limits["max_dod"]
+        ),
+        proposed_blockers=clean_list(
+            payload.get("proposed_blockers"),
+            limits["max_proposed_blockers"],
         ),
     )
 

@@ -15,7 +15,13 @@ brief as approved.
 | --- | --- |
 | Backend API | https://briefready-1-1xpt.onrender.com |
 | API health check | https://briefready-1-1xpt.onrender.com/api/health |
-| Frontend | **Add the deployed frontend URL here** – see [Deploying the frontend](#deploying-the-frontend) |
+| Frontend | https://briefready-frontend-yn39.onrender.com/ |
+
+> **Both Render services are still running the earlier build.** The API health
+> check does not report a schema version, and the frontend has no `js/core.js`.
+> Redeploy the frontend first, then the backend — see
+> [Redeploying the current build](#redeploying-the-current-build). Until then the
+> live demo does not reflect the code in this repository.
 
 The frontend talks to the backend URL in
 [`frontend/js/api.js`](frontend/js/api.js). To point it at a different backend
@@ -31,7 +37,10 @@ without editing code, set `window.BRIEFREADY_API_BASE` before `api.js` loads.
 
 **Input**
 
-- One pasted project request (up to 3,000 characters).
+- One pasted project request, capped at 3,000 characters in the field, the
+  counter and the API. The limit is set once in `app.js` (`MAX_CHARS`) and
+  mirrored by `backend/app.py`; the HTML `maxlength` is only the no-JavaScript
+  fallback.
 - One-click sample requests, so a reviewer sees a full result in seconds.
 - PII is masked in the browser with numbered placeholders
   (`[EMAIL_1]`, `[PHONE_1]`, `[UPI_1]`) and masked again on the server as a
@@ -76,6 +85,10 @@ as confirmed:
   **Slack** or **email** text.
 - **Definition of Done** split into **Confirmed** (derived from confirmed
   requirements) and **Proposed (needs approval)**.
+- **Proposed blockers** for non-web projects (for example compliance, hardware
+  or logistics a specialist would ask about). They are always labelled
+  *Proposed (needs approval)*; the status is fixed by the schema, so the model
+  cannot promote one into confirmed scope.
 - A **"Draft – human review required"** banner, and exclusions labelled
   "Client-stated exclusions (confirm)".
 - A collapsible **status key** explaining every label: conflict, unverified,
@@ -107,6 +120,7 @@ Verifier (backend/verifier.py)
   │  8. clause_guard.py: negated / hedged / partial / clear
   │  9. detect_conflicts(): rules from dependencies.json
   │ 10. demote anything vague, unverified or disputed to Unclear
+  │ 11. lock model-suggested blockers as Proposed (Needs Approval)
   ▼
 risk_engine.py -> question_engine.py -> BriefResponse (schemas.py)
   ▼
@@ -131,7 +145,7 @@ be tuned without code changes.
 | Rule-driven conflicts beyond databases | The old check only knew six database names. Page count, framework, provider and theme are now rules in `dependencies.json`. |
 | Numbered PII placeholders | Numbered placeholders keep sentences readable and let the reply report how many items were masked. |
 | 10-digit amounts are not masked as phones | A rupee or budget figure was being replaced, which corrupted the brief it was meant to protect. |
-| Typed upstream errors → 502/503/504 | The API used to return the raw exception string with 503 for everything, leaking internals and misreporting timeouts. |
+| Typed upstream errors → 429/502/503/504 | The API used to return the raw exception string with 503 for everything, leaking internals and misreporting timeouts. Provider quota errors now say "busy, wait a minute" (429) and provider outages say "unavailable" (503), instead of one generic failure. |
 | Single timed request, no pre-flight health check | A cold start made the health check fail before the real request, which would then have succeeded. |
 | One question per open item | The old engine reused four templates and skipped fields it did not recognise, so questions were vague and some gaps produced none. |
 | DoD split into Confirmed and Proposed | A generated completion criterion is a proposal; presenting both as one list implied agreement. |
@@ -224,6 +238,83 @@ required; everything else has a working default. Never commit `.env`.
 
 ---
 
+## API reference
+
+Base URL: `https://briefready-1-1xpt.onrender.com`. Both routes return JSON.
+
+### `GET /api/health`
+
+Used as a deploy canary. `schema` changes whenever the response contract does,
+so a stale deployment is visible from one call.
+
+```json
+{"status": "ok", "service": "BriefReady API", "model": "gemini-3.5-flash-lite", "schema": 2}
+```
+
+### `POST /api/analyze`
+
+```bash
+curl -s -X POST https://briefready-1-1xpt.onrender.com/api/analyze \
+  -H "Content-Type: application/json" \
+  -d '{"request": "Build a bakery site. One page only. Maybe add ordering. Launch by 15 March."}'
+```
+
+Request body: one field, `request`, a string of 1 to 3,000 characters. Bodies
+over 64 KB are rejected before parsing.
+
+Successful response (`200`):
+
+```json
+{
+  "success": true,
+  "original_request": "the request after server-side masking",
+  "masking": {"email": 0, "phone": 0, "upi": 0, "total": 0},
+  "analysis": {
+    "confirmed":          [{"item": "...", "source_quote": "...", "span": [0, 0]}],
+    "unclear":            [{"item": "...", "source_quote": "...", "span": [0, 0],
+                            "status": "conflict | unverified | downgraded_hedged |
+                                       downgraded_vague | guard_disagreement | negated_fragment",
+                            "risk": "high | med | low", "note": "...", "vague_terms": []}],
+    "missing":            [{"field": "...", "status": "To be confirmed", "risk": "high | med | low"}],
+    "excluded":           [{"item": "...", "source_quote": "...", "reason": "..."}],
+    "definition_of_done": [{"criterion": "...", "status": "Confirmed | Proposed (Needs Approval)"}],
+    "proposed_blockers":  [{"item": "...", "reason": "...", "risk": "...",
+                            "status": "Proposed (Needs Approval)"}],
+    "questions":          [{"priority": 1, "category": "...", "question": "...", "reason": "..."}],
+    "masking":            {"email": 0, "phone": 0, "upi": 0, "total": 0}
+  }
+}
+```
+
+`span` is a pair of **UTF-16 code-unit** offsets, so `String.slice` in the
+browser highlights the right characters even after an emoji. `questions` use
+`priority` 1–3 (conflict, unclear, missing); there is no `tier` field.
+
+### Error responses
+
+Every error has the same shape: `{"success": false, "error": "human message", "code": "machine_code"}`.
+
+| Status | `code` | When |
+| --- | --- | --- |
+| 400 | `invalid_json` | Body is not valid JSON |
+| 400 | `invalid_request` | `request` is not a string |
+| 400 | `empty_request` | Blank or whitespace-only text |
+| 400 | `request_too_long` | More than 3,000 characters |
+| 405 | `method_not_allowed` | Wrong HTTP method |
+| 413 | `payload_too_large` | Body over 64 KB |
+| 429 | `rate_limited` | More than 20 analyses per IP per 5 minutes; includes `Retry-After` |
+| 429 | `upstream_rate_limited` | Gemini quota or per-minute limit; includes `Retry-After` |
+| 502 | `upstream_error` | Gemini returned something unusable |
+| 503 | `not_configured` | Missing API key or SDK |
+| 503 | `upstream_unavailable` | Gemini is overloaded or down |
+| 504 | `upstream_timeout` | Gemini exceeded `GEMINI_TIMEOUT_MS` |
+
+Responses carry `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`,
+`Referrer-Policy: no-referrer` and `X-Frame-Options: DENY`. CORS is restricted to
+`ALLOWED_ORIGINS`. Raw exception text is never returned.
+
+---
+
 ## Tests
 
 ```bash
@@ -235,7 +326,8 @@ Tests need no API key: the Gemini client is created lazily and the model call
 is patched in tests. Coverage:
 
 - `test_clause_guard.py` – negation, "cannot"/"can’t", curly apostrophes,
-  "no later than", "X, not Y", hedging.
+  "no later than", "X, not Y", hedging, and deferral ("later", "phase 2",
+  "after launch", "future release").
 - `test_verifier.py` – fabricated quotes and exclusions, vague demotion,
   emoji/UTF‑16 offsets, repeated phrases, case and quote-style differences,
   database and page-count conflicts, exclusions not compared, guard
@@ -245,12 +337,16 @@ is patched in tests. Coverage:
 - `test_question_engine.py` – one question per item, conflicts first, whole-word
   keyword matching ("shipping" is not "ip"), fields without keywords kept.
 - `test_risk_engine.py` – tiers come from `dependencies.json`.
-- `test_app.py` – 400/413/429/502/503/504 paths, no raw exception text, server
+- `test_app.py` – character-limit boundaries (1, 2,999, 3,000, 3,001),
+  400/413/429/502/503/504 paths, no raw exception text, server
   backup masking, CORS allowlist, `no-store`, security headers, health schema.
 - `test_gemini_service.py` – lazy client, configurable model, XML prompt
   hardening, one retry on malformed JSON, per-item salvage.
+- `test_contract.py` – the exact response fields the browser reads, `priority`
+  as 1–3 with no `tier`, UTF‑16 span pairs, the six unclear statuses, and
+  proposed blockers that can never be confirmed.
 
-All 116 backend tests pass locally (`python -m pytest`).
+All 158 backend tests pass locally (`python -m pytest`).
 
 ### Frontend tests
 
@@ -262,12 +358,39 @@ the draft brief. It runs in the page and in Node.
 node --test frontend/tests/core.test.js
 ```
 
-12 tests cover sentence-final email/UPI masking, unique phone placeholders,
+13 tests cover sentence-final email/UPI masking, unique phone placeholders,
 the amount exception, question grouping and copy formats, and the draft brief
-(confirmed only, gaps marked, DoD split).
+(confirmed only, gaps marked, DoD split, proposed blockers kept unconfirmed).
 
-The same two commands run in GitHub Actions
-([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) on every push.
+### Round 1 test cases (TC-01 to TC-06)
+
+The six test cases promised in the Round 1 plan run as one offline suite. It
+drives the real routing, masking and verification code; no Gemini key is
+needed.
+
+```bash
+python scripts/tc_suite.py
+```
+
+It covers PII masking in both the browser and the server, a fabricated quote, a
+hedged and a negated clause, an intra-request contradiction, smart quotes and
+emoji offsets, and malformed/oversize/timeout handling. Output is one PASS/FAIL
+line per case with the evidence; the exit code is non-zero if any case fails.
+
+### Accessibility check
+
+The palette is checked against WCAG 2.1 AA in code, not by eye. The script
+reads the colours from `style.css` and fails if any text pair drops below 4.5:1.
+
+```bash
+python scripts/check_contrast.py
+```
+
+All 13 pairs currently pass; the lowest is the amber badge at 5.11:1.
+
+All suites (pytest, Node, TC-01–06, contrast) run in GitHub Actions
+([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) on every push, plus a
+deployment smoke test when the repository variable `SMOKE_URL` is set.
 
 ### Smoke test a deployment
 
@@ -300,7 +423,7 @@ build.** A repository can be correct while the deployed service still serves an
 older one. One health call is enough:
 
 ```bash
-curl -s https://<your-service>.onrender.com/api/health
+curl -s https://briefready-1-1xpt.onrender.com/api/health
 # {"status":"ok","service":"BriefReady API","model":"...","schema":2}
 ```
 
@@ -309,7 +432,7 @@ curl -s https://<your-service>.onrender.com/api/health
 before submitting:
 
 ```bash
-python scripts/smoke_test.py https://<your-service>.onrender.com
+python scripts/smoke_test.py https://briefready-1-1xpt.onrender.com
 ```
 
 Abuse protection in the API:
@@ -328,7 +451,7 @@ folder as a static site (Vercel, Netlify or a Render static site all work) and
 set the API origin if it is not the default:
 
 ```html
-<script>window.BRIEFREADY_API_BASE = "https://<your-service>.onrender.com";</script>
+<script>window.BRIEFREADY_API_BASE = "https://briefready-1-1xpt.onrender.com";</script>
 ```
 
 Place that line before `js/api.js` if you host the API somewhere else. Then add
@@ -338,12 +461,35 @@ Final check on the deployed pair: paste a sample, confirm the question list,
 the highlighted evidence and the editable brief all render, then run the smoke
 test above.
 
+### Redeploying the current build
+
+This repository changes the API contract: questions now carry `priority`
+(previously `tier`) and responses include a `masking` summary. The frontend
+handles both, but the **old deployed frontend only understands `tier`**. So the
+order matters:
+
+1. Redeploy the **frontend** static site from `frontend/`. It works against the
+   old API (it falls back to `tier`), so nothing breaks.
+2. Redeploy the **backend** service from `backend/`. Confirm the health check
+   now returns `"schema": 2`:
+
+   ```bash
+   curl -s https://briefready-1-1xpt.onrender.com/api/health
+   ```
+
+3. Run `python scripts/smoke_test.py https://briefready-1-1xpt.onrender.com`.
+   It fails if the deployment is stale, if `priority` is missing, or if PII is
+   not masked.
+4. Reload the frontend and analyse a sample. If the health check still shows no
+   schema, Render is serving an old deploy: check the service's latest deploy
+   log and that its root directory is `backend/`.
+
 ---
 
 ## Current limitations
 
 - **AI analysis depends on Gemini.** If the model is unavailable, the request
-  fails with a clear 502/503/504 message; there is no offline analysis.
+  fails with a clear 429/502/503/504 message; there is no offline analysis.
 - **Draft briefs require human review.** Proposed Definition of Done criteria
   and all client questions are generated and must be checked before sending.
 - **Conflict detection is rule-based.** It catches the categories listed in
@@ -360,6 +506,14 @@ test above.
   beyond copying text.
 - **Rate limiting is in-memory.** It resets when the instance restarts and is
   per instance, not shared.
+- **Proposed blockers are suggestions.** The model names them; there is no
+  curated per-domain rule list behind them. They are always labelled
+  *Proposed (needs approval)* and can never enter confirmed scope, but a
+  specialist may think of one the model missed.
+- **Deferral detection is a phrase list.** "Later", "phase 2", "after launch"
+  and similar are held out of confirmed scope. An unusual way of deferring
+  work ("once the shop takes off") is not in the list and could still read as
+  a requirement.
 
 ---
 
@@ -396,7 +550,7 @@ the evidence of individual contribution.
 | Sham Benadict Ruban S | Team Lead & Product Planner | User research synthesis, `dependencies.json` blocker rules, integration, Render/Vercel deployment, submission coordination | `backend/dependencies.json` (risk tiers, question tiers, vague terms, conflict rules), `render.yaml`, README, submission record |
 | Sarvesh Vijay K | Backend Developer | Flask REST API (`/api/analyze`, `/api/health`), Pydantic schema validation, Unicode NFC and enclosing-clause verifier | `backend/app.py`, `schemas.py`, `verifier.py`, `clause_guard.py`, `backend/tests/` |
 | Sharulatha S | Frontend & UI Designer | Two-pane workspace, click-to-highlight spans, local PII scanner, DoD and clarifier presets, WCAG 2.1 AA | `frontend/index.html`, `css/style.css`, `js/app.js`, `js/core.js` |
-| Shobanaa G D | Testing & Documentation Lead | Constructed sample design, TC-01–TC-06 verification suite, edge-case QA, privacy notices and disclosures | `backend/tests/`, `scripts/smoke_test.py`, README testing/privacy/limitations sections, `backend/.env.example` |
+| Shobanaa G D | Testing & Documentation Lead | Constructed sample design, TC-01–TC-06 verification suite, edge-case QA, privacy notices and disclosures | `backend/tests/` (incl. `test_contract.py`), `scripts/tc_suite.py`, `scripts/smoke_test.py`, README testing/privacy/limitations sections, `backend/.env.example` |
 
 ### Three improvements we declared
 
@@ -452,8 +606,11 @@ BriefReady/
 │       ├── api.js
 │       └── app.js
 ├── frontend/tests/             # Node tests for core.js
-├── .github/workflows/ci.yml    # pytest + node --test on every push
-├── scripts/smoke_test.py
+├── .github/workflows/ci.yml    # pytest + node tests + TC suite on every push
+├── scripts/
+│   ├── smoke_test.py           # checks a deployed or local API
+│   ├── tc_suite.py             # Round 1 TC-01 to TC-06, offline
+│   └── check_contrast.py       # WCAG AA contrast from the stylesheet
 ├── render.yaml
 └── README.md
 ```

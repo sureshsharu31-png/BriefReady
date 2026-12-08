@@ -12,13 +12,14 @@ def requirement(item, quote, kind="requirement"):
     return ExtractedRequirement(item=item, source_quote=quote, kind=kind)
 
 
-def run(text, requirements, missing=None, dod=None):
+def run(text, requirements, missing=None, dod=None, blockers=None):
     return verify_extraction(
         text,
         GeminiExtraction(
             requirements=requirements,
             missing=missing or [],
             proposed_dod=dod or [],
+            proposed_blockers=blockers or [],
         ),
     )
 
@@ -149,6 +150,31 @@ def test_hedged_wording_is_demoted():
         "I might want a payment gateway.",
         [requirement("Payment gateway", "I might want a payment gateway")],
     )
+
+    assert result.confirmed == []
+    assert statuses(result.unclear) == ["downgraded_hedged"]
+
+
+def test_deferred_requirement_is_not_confirmed():
+    """"We can add it later" is not scope for this delivery."""
+
+    text = "Add a blog later."
+    result = run(text, [requirement("Blog", text)])
+
+    assert result.confirmed == []
+    assert statuses(result.unclear) == ["downgraded_hedged"]
+
+
+@pytest.mark.parametrize(
+    "quote",
+    [
+        "Add analytics in phase 2",
+        "Payments after launch",
+        "A portal is a future release",
+    ],
+)
+def test_deferral_phrasings_are_never_confirmed(quote):
+    result = run(quote + ".", [requirement("Deferred feature", quote)])
 
     assert result.confirmed == []
     assert statuses(result.unclear) == ["downgraded_hedged"]
@@ -355,6 +381,127 @@ def test_missing_fields_are_deduplicated_and_risky_first():
     assert len(result.missing) == 2
     assert result.missing[0].risk == "high"
     assert all(item.status == "To be confirmed" for item in result.missing)
+
+
+def test_proposed_blockers_stay_unconfirmed_scope():
+    """Round 1: non-web fallback blockers are Proposed, never Confirmed."""
+
+    result = run(
+        "Build an event registration platform.",
+        [],
+        blockers=["Payment gateway compliance", "Venue wifi capacity"],
+    )
+
+    assert [item.item for item in result.proposed_blockers] == [
+        "Payment gateway compliance",
+        "Venue wifi capacity",
+    ]
+    assert all(
+        item.status == "Proposed (Needs Approval)"
+        for item in result.proposed_blockers
+    )
+    assert result.confirmed == []
+
+
+def test_proposed_blocker_cannot_be_supplied_with_another_status():
+    """The status is schema-owned; the model cannot choose it."""
+
+    import pytest
+    from schemas import ProposedBlocker
+
+    blocker = ProposedBlocker(item="Hardware")
+
+    assert blocker.status == "Proposed (Needs Approval)"
+    with pytest.raises(Exception):
+        ProposedBlocker(item="Hardware", status="Confirmed")
+
+
+def test_curated_blockers_fill_in_when_the_model_suggests_none():
+    """Explainable domain rules, not just whatever the model thought of."""
+
+    result = run(
+        "We need a wedding event booking site that sells tickets online.",
+        [],
+    )
+
+    assert result.proposed_blockers
+    assert all(
+        item.status == "Proposed (Needs Approval)"
+        for item in result.proposed_blockers
+    )
+    assert all(
+        "Common blocker for" in item.reason
+        for item in result.proposed_blockers
+    )
+    assert all(
+        "event or booking" in item.reason
+        for item in result.proposed_blockers
+    )
+    assert result.confirmed == []
+
+
+def test_curated_blockers_do_not_fire_for_a_plain_website():
+    result = run("Build a bakery website with a menu page.", [])
+
+    assert result.proposed_blockers == []
+
+
+def test_model_blockers_take_precedence_over_curated_ones():
+    result = run(
+        "We need a wedding event booking site.",
+        [],
+        blockers=["On-site staff training"],
+    )
+
+    assert [item.item for item in result.proposed_blockers] == [
+        "On-site staff training"
+    ]
+
+
+def test_curated_blockers_are_capped_and_never_confirmed():
+    result = run("Build an online store with a cart and checkout.", [])
+
+    assert len(result.proposed_blockers) == 4
+    assert result.confirmed == []
+
+
+def test_proposed_blockers_are_deduplicated_against_missing():
+    result = run(
+        "Build an event registration platform.",
+        [],
+        missing=["Payment gateway compliance"],
+        blockers=["payment gateway compliance", "On-site training"],
+    )
+
+    assert [item.field for item in result.missing] == [
+        "Payment gateway compliance"
+    ]
+    assert [item.item for item in result.proposed_blockers] == [
+        "On-site training"
+    ]
+
+
+def test_proposed_blockers_are_capped_and_cleaned():
+    result = run(
+        "Build an event platform.",
+        [],
+        blockers=[
+            "  Venue wifi  ",
+            "",
+            "Hardware",
+            "Staffing",
+            "Licensing",
+            "Parking",
+            "Extra item",
+        ],
+    )
+
+    assert [item.item for item in result.proposed_blockers] == [
+        "Venue wifi",
+        "Hardware",
+        "Staffing",
+        "Licensing",
+    ]
 
 
 def test_definition_of_done_is_split_into_confirmed_and_proposed():

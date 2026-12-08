@@ -53,6 +53,30 @@ def test_hedged_wording(text):
     assert analyze_clause(text) == "hedged"
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "We can add a blog later",
+        "Add analytics in phase 2",
+        "Phase two can include a shop page",
+        "We will consider dark mode down the line",
+        "A customer portal is a future release",
+        "Add payments after launch",
+        "That is deferred for now",
+    ],
+)
+def test_deferred_work_is_hedged_not_confirmed(text):
+    """Work pushed to a later delivery is not confirmed scope."""
+
+    assert analyze_clause(text) == "hedged"
+
+
+def test_deadline_exception_is_still_not_a_deferral():
+    """\"no later than 30 days\" is the opposite of deferral."""
+
+    assert analyze_clause("Complete it no later than 30 days") == "clear"
+
+
 def test_comma_not_is_a_partial_negation():
     text = "Use Tailwind for styling, not Bootstrap"
 

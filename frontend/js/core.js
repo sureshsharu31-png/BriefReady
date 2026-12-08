@@ -224,6 +224,7 @@
         const confirmed = analysis.confirmed || [];
         const unclear = analysis.unclear || [];
         const missing = analysis.missing || [];
+        const proposed = analysis.proposed_blockers || [];
         const excluded = analysis.excluded || [];
         const questions = analysis.questions || [];
 
@@ -252,6 +253,13 @@
                 item => `${item.item}  [evidence: "${item.source_quote}"]`
             ),
             "None yet. Nothing in the request could be confirmed."
+        );
+
+        section(
+            lines,
+            "PROPOSED BLOCKERS (NEEDS APPROVAL)",
+            proposed.map(item => `${item.item} - proposed, not confirmed`),
+            "None proposed."
         );
 
         section(

@@ -3,7 +3,9 @@ import pytest
 import app as app_module
 from gemini_service import (
     GeminiConfigurationError,
+    GeminiRateLimitError,
     GeminiTimeoutError,
+    GeminiUnavailableError,
     GeminiUpstreamError,
 )
 from schemas import ExtractedRequirement, GeminiExtraction
@@ -155,6 +157,41 @@ def test_unsupported_method_returns_json(client):
 
 
 # ==========================================
+# CHARACTER LIMIT BOUNDARIES
+# ==========================================
+
+@pytest.mark.parametrize("length", [1, 2, 2999, 3000])
+def test_requests_at_or_below_the_limit_are_accepted(
+    client, monkeypatch, length
+):
+    patch_extraction(monkeypatch, GeminiExtraction())
+
+    response = client.post("/api/analyze", json={"request": "a" * length})
+
+    assert response.status_code == 200
+
+
+def test_one_character_over_the_limit_is_rejected_with_a_clear_message(
+    client, monkeypatch
+):
+    patch_extraction(monkeypatch, GeminiExtraction())
+
+    response = client.post("/api/analyze", json={"request": "a" * 3001})
+    body = response.get_json()
+
+    assert response.status_code == 400
+    assert body["code"] == "request_too_long"
+    assert "3000" in body["error"]
+
+
+def test_whitespace_only_input_is_an_empty_request(client):
+    response = client.post("/api/analyze", json={"request": "   \n\t  "})
+
+    assert response.status_code == 400
+    assert response.get_json()["code"] == "empty_request"
+
+
+# ==========================================
 # ERROR MAPPING
 # ==========================================
 
@@ -162,6 +199,8 @@ def test_unsupported_method_returns_json(client):
     "exception, expected_status, expected_code",
     [
         (GeminiTimeoutError("boom"), 504, "upstream_timeout"),
+        (GeminiRateLimitError("boom"), 429, "upstream_rate_limited"),
+        (GeminiUnavailableError("boom"), 503, "upstream_unavailable"),
         (GeminiUpstreamError("boom"), 502, "upstream_error"),
         (GeminiConfigurationError("boom"), 503, "not_configured"),
         (RuntimeError("boom"), 503, "internal_error"),
@@ -212,6 +251,24 @@ def test_rate_limit_returns_429(client, monkeypatch):
     assert first.status_code == 200
     assert second.status_code == 200
     assert third.status_code == 429
+    # The client is told how long to wait instead of guessing.
+    assert third.headers["Retry-After"] == str(
+        app_module.RATE_LIMIT_WINDOW_SECONDS
+    )
+
+
+def test_provider_rate_limit_also_sets_retry_after(client, monkeypatch):
+    from gemini_service import GeminiRateLimitError
+
+    def fail(_text):
+        raise GeminiRateLimitError("quota")
+
+    monkeypatch.setattr(app_module, "extract_requirements", fail)
+
+    response = client.post("/api/analyze", json={"request": SAMPLE})
+
+    assert response.status_code == 429
+    assert response.headers["Retry-After"] == "60"
 
 
 def test_spoofed_forwarded_for_cannot_rotate_the_limit(client, monkeypatch):

@@ -25,6 +25,8 @@ class GeminiExtraction(StrictModel):
     )
     missing: list[str] = Field(default_factory=list)
     proposed_dod: list[str] = Field(default_factory=list)
+    # Domain-specific blockers the model suggests for non-web projects.
+    proposed_blockers: list[str] = Field(default_factory=list)
 
 
 # ==========================================
@@ -89,6 +91,15 @@ class DefinitionOfDone(StrictModel):
     status: Literal["Confirmed", "Proposed (Needs Approval)"]
 
 
+class ProposedBlocker(StrictModel):
+    item: str
+    reason: str = ""
+    risk: RiskLevel = "med"
+    # Fixed here, never supplied by the model: a proposed blocker can never be
+    # promoted to confirmed scope without the client agreeing to it.
+    status: Literal["Proposed (Needs Approval)"] = "Proposed (Needs Approval)"
+
+
 class ClientQuestion(StrictModel):
     # 1 = conflict, 2 = unclear, 3 = missing.
     priority: int = Field(ge=1, le=3)
@@ -119,5 +130,6 @@ class BriefResponse(StrictModel):
     definition_of_done: list[DefinitionOfDone] = Field(
         default_factory=list
     )
+    proposed_blockers: list[ProposedBlocker] = Field(default_factory=list)
     questions: list[ClientQuestion] = Field(default_factory=list)
     masking: MaskingSummary = Field(default_factory=MaskingSummary)

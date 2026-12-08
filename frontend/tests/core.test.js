@@ -124,6 +124,14 @@ const SAMPLE = {
         missing: [
             { field: "Budget", status: "To be confirmed", risk: "high" }
         ],
+        proposed_blockers: [
+            {
+                item: "Payment gateway compliance",
+                status: "Proposed (Needs Approval)",
+                risk: "high",
+                reason: "Suggested for this kind of project."
+            }
+        ],
         excluded: [],
         definition_of_done: [
             { criterion: "Bakery website", status: "Confirmed" },
@@ -160,6 +168,19 @@ test("draft brief splits confirmed and proposed done", () => {
         draft,
         /DEFINITION OF DONE - PROPOSED \(NEEDS APPROVAL\)\n- Loads in under 2s/
     );
+});
+
+test("draft brief labels proposed blockers as unconfirmed", () => {
+    const draft = buildDraftBrief(SAMPLE, "1/2/2026");
+
+    assert.match(
+        draft,
+        /PROPOSED BLOCKERS \(NEEDS APPROVAL\)\n- Payment gateway compliance - proposed, not confirmed/
+    );
+
+    const confirmedSection = draft.split("STATED EXCLUSIONS")[0];
+
+    assert.doesNotMatch(confirmedSection, /Payment gateway compliance\n\s*\[/);
 });
 
 test("an empty analysis still produces a usable draft", () => {

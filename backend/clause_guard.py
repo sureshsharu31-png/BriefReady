@@ -53,6 +53,18 @@ HEDGE_PATTERNS = [
     r"\beventually\b",
     r"\btbd\b",
     r"\bconsider\b",
+    # Deferral: the client wants it, but not in this delivery. Deferred work is
+    # not confirmed scope, so it is held out with the other uncertain wording.
+    r"\blater\b",
+    r"\bdown the line\b",
+    r"\bafter launch\b",
+    r"\bpost-launch\b",
+    r"\bin the future\b",
+    r"\bfuture release\b",
+    r"\bnext version\b",
+    r"\bphase (?:2|two)\b",
+    r"\bdefer(?:red)?\b",
+    r"\bnot now\b",
 ]
 
 NEGATION_PATTERNS = [

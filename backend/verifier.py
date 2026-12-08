@@ -20,6 +20,7 @@ from schemas import (
     ExcludedItem,
     GeminiExtraction,
     MissingItem,
+    ProposedBlocker,
     UnclearItem,
 )
 
@@ -628,6 +629,73 @@ def verify_extraction(
     missing = assess_missing_risks(missing)
 
     # ======================================
+    # PROPOSED BLOCKERS (never confirmed scope)
+    # ======================================
+
+    # Round 1 promised that domain-specific blockers suggested by the model stay
+    # "Proposed (Needs Approval)". The status is fixed by the schema, so nothing
+    # here can promote one into the confirmed list.
+
+    proposed_blockers = []
+    seen_blockers = {item.field.lower() for item in missing}
+
+    for raw in extraction.proposed_blockers:
+        if len(proposed_blockers) >= limits["max_proposed_blockers"]:
+            break
+
+        label = " ".join(str(raw).split())
+
+        if not label or label.lower() in seen_blockers:
+            continue
+
+        seen_blockers.add(label.lower())
+
+        proposed_blockers.append(
+            ProposedBlocker(
+                item=label,
+                reason=(
+                    "Suggested for this kind of project; the client has not "
+                    "stated it."
+                ),
+                risk=classify_risk(label),
+            )
+        )
+
+    # When the model suggests none, use the curated domain rules instead. This
+    # keeps the Round 1 promise that non-web projects still get proposed (never
+    # confirmed) blockers, and makes the suggestion explainable without the AI.
+    if not proposed_blockers:
+        for domain in rules.get("domain_blockers", []):
+            if not keyword_matches(
+                original_text, domain.get("keywords", [])
+            ):
+                continue
+
+            for raw in domain.get("blockers", []):
+                if len(proposed_blockers) >= limits["max_proposed_blockers"]:
+                    break
+
+                label = " ".join(str(raw).split())
+
+                if not label or label.lower() in seen_blockers:
+                    continue
+
+                seen_blockers.add(label.lower())
+
+                proposed_blockers.append(
+                    ProposedBlocker(
+                        item=label,
+                        reason=(
+                            f"Common blocker for {domain['label']} "
+                            "projects; the client has not stated it."
+                        ),
+                        risk=classify_risk(label),
+                    )
+                )
+
+            break
+
+    # ======================================
     # DEFINITION OF DONE (confirmed vs proposed)
     # ======================================
 
@@ -666,5 +734,6 @@ def verify_extraction(
         missing=missing,
         excluded=excluded,
         definition_of_done=definition_of_done,
+        proposed_blockers=proposed_blockers,
         questions=questions,
     )

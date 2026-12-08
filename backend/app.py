@@ -17,7 +17,9 @@ from flask_cors import CORS
 
 from gemini_service import (
     GeminiConfigurationError,
+    GeminiRateLimitError,
     GeminiTimeoutError,
+    GeminiUnavailableError,
     GeminiUpstreamError,
     extract_requirements,
     model_name,
@@ -188,12 +190,16 @@ def method_not_allowed(_error):
 def analyze():
 
     if _is_rate_limited(_client_key()):
-        return error(
+        response, status = error(
             "Too many analyses from this network. Please wait a few "
             "minutes and try again.",
             "rate_limited",
             429,
         )
+        # Tell the client how long to wait instead of leaving it to guess.
+        response.headers["Retry-After"] = str(RATE_LIMIT_WINDOW_SECONDS)
+
+        return response, status
 
     data = request.get_json(silent=True)
 
@@ -243,6 +249,27 @@ def analyze():
             "Please try again.",
             "upstream_timeout",
             504,
+        )
+
+    except GeminiRateLimitError:
+        app.logger.warning("Gemini rate limited the request")
+        response, status = error(
+            "The analysis service is busy right now. Please wait a minute "
+            "and try again.",
+            "upstream_rate_limited",
+            429,
+        )
+        response.headers["Retry-After"] = "60"
+
+        return response, status
+
+    except GeminiUnavailableError:
+        app.logger.warning("Gemini is unavailable")
+        return error(
+            "The analysis service is temporarily unavailable. "
+            "Please try again in a minute.",
+            "upstream_unavailable",
+            503,
         )
 
     except GeminiUpstreamError:

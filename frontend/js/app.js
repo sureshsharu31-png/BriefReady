@@ -29,6 +29,7 @@ const copyQuestionsStatus = document.getElementById("copyQuestionsStatus");
 const confirmedResults = document.getElementById("confirmedResults");
 const unclearResults = document.getElementById("unclearResults");
 const missingResults = document.getElementById("missingResults");
+const proposedResults = document.getElementById("proposedResults");
 const excludedResults = document.getElementById("excludedResults");
 const definitionResults = document.getElementById("definitionResults");
 const questionResults = document.getElementById("questionResults");
@@ -70,7 +71,12 @@ const SAMPLES = {
         "We need an internal task tracker for our 6-person team. Users log in, " +
         "assign tasks to each other, and see a dashboard of overdue work. It must " +
         "use PostgreSQL. It should load quickly. We don't need a mobile app. " +
-        "Budget is limited."
+        "Budget is limited.",
+
+    deferred:
+        "We need a booking site for our salon. Do not include online payments. " +
+        "A loyalty programme can come later. Launch by 15 March. The site must " +
+        "be one page. Add a separate shop page for products."
 };
 
 
@@ -84,8 +90,16 @@ const SAMPLES = {
 function updateCharacterCount() {
     characterCount.textContent =
         `${requestInput.value.length} / ${MAX_CHARS} characters`;
+
+    if (requestInput.value.trim()) {
+        requestInput.removeAttribute("aria-invalid");
+    }
 }
 
+// MAX_CHARS is the single source of truth; the HTML maxlength is only a
+// no-JavaScript fallback. A stale deployment once showed 10,000 here while the
+// API enforced 3,000, so the attribute is kept in step at runtime too.
+requestInput.maxLength = MAX_CHARS;
 requestInput.addEventListener("input", updateCharacterCount);
 updateCharacterCount();
 
@@ -410,6 +424,38 @@ function displayExcluded(items) {
 
 
 // ==========================================
+// PROPOSED BLOCKERS (never confirmed)
+// ==========================================
+
+function displayProposedBlockers(items) {
+    proposedResults.replaceChildren();
+
+    if (!items.length) {
+        showEmptyMessage(
+            proposedResults,
+            "No extra blockers suggested for this project type."
+        );
+        return;
+    }
+
+    items.forEach(item => {
+        const card = createElement("div", "result-item");
+
+        card.appendChild(createElement("p", "", item.item));
+        addBadge(card, "Proposed (needs approval)", "badge-proposed");
+
+        if (item.reason) {
+            card.appendChild(
+                createElement("small", "item-note", item.reason)
+            );
+        }
+
+        proposedResults.appendChild(card);
+    });
+}
+
+
+// ==========================================
 // DEFINITION OF DONE (confirmed vs proposed)
 // ==========================================
 
@@ -653,6 +699,7 @@ function displayAnalysis(data, clientCounts) {
     const confirmed = analysis.confirmed || [];
     const unclear = analysis.unclear || [];
     const missing = analysis.missing || [];
+    const proposed = analysis.proposed_blockers || [];
     const excluded = analysis.excluded || [];
     const definition = analysis.definition_of_done || [];
     const questions = analysis.questions || [];
@@ -669,6 +716,7 @@ function displayAnalysis(data, clientCounts) {
     displayConfirmed(confirmed);
     displayUnclear(unclear);
     displayMissing(missing);
+    displayProposedBlockers(proposed);
     displayExcluded(excluded);
     displayDefinitionOfDone(definition);
     displayQuestions(questions);
@@ -685,6 +733,7 @@ function displayAnalysis(data, clientCounts) {
         `${confirmed.length} confirmed`,
         `${unclear.length} unclear`,
         `${missing.length} missing`,
+        `${proposed.length} proposed`,
         `${excluded.length} exclusion${excluded.length === 1 ? "" : "s"}`,
         `${questions.length} question${questions.length === 1 ? "" : "s"}`
     ].join(" \u00b7 ");
@@ -727,11 +776,14 @@ async function handleAnalysis() {
     if (!projectRequest) {
         statusMessage.textContent =
             "Please enter your project description first.";
+        requestInput.setAttribute("aria-invalid", "true");
         requestInput.focus();
         return;
     }
 
+    requestInput.removeAttribute("aria-invalid");
     analyzeButton.disabled = true;
+    analyzeButton.setAttribute("aria-busy", "true");
     analyzeButton.querySelector("span").textContent = "Analyzing...";
 
     resultsSection.hidden = true;
@@ -771,6 +823,7 @@ async function handleAnalysis() {
     } finally {
         stopSlowNotice();
         analyzeButton.disabled = false;
+        analyzeButton.removeAttribute("aria-busy");
         analyzeButton.querySelector("span").textContent = "Analyze Request";
     }
 }
